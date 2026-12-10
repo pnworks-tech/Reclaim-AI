@@ -1,0 +1,8 @@
+{
+  "name": "RECLAIM AI",
+  "description": "Lost Something? Let's Bring It Back. An AI-powered lost and found management platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
