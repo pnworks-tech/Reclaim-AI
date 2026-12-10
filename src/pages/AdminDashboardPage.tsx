@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Clock,
   PackageCheck,
@@ -22,6 +24,8 @@ import {
   StatusBadge,
 } from '../components/ui';
 
+const ADMIN_ROWS_PER_PAGE = 15;
+
 export const AdminDashboardPage: React.FC = () => {
   const { user, stats, status, refreshStatusAndStats, navigate, pushToast } = useApp();
 
@@ -29,6 +33,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [items, setItems] = useState<ItemRecord[]>([]);
   const [matches, setMatches] = useState<MatchRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reportPage, setReportPage] = useState(1);
 
   const [inspectItem, setInspectItem] = useState<ItemRecord | null>(null);
   const [confirmReturnTarget, setConfirmReturnTarget] = useState<{
@@ -65,6 +70,12 @@ export const AdminDashboardPage: React.FC = () => {
   useEffect(() => {
     if (status?.weights) setWeights(status.weights);
   }, [status]);
+
+  const totalReportPages = Math.max(1, Math.ceil(items.length / ADMIN_ROWS_PER_PAGE));
+  const pagedItems = useMemo(() => {
+    const start = (reportPage - 1) * ADMIN_ROWS_PER_PAGE;
+    return items.slice(start, start + ADMIN_ROWS_PER_PAGE);
+  }, [items, reportPage]);
 
   if (!user || user.role !== 'admin') {
     return (
@@ -188,6 +199,7 @@ export const AdminDashboardPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setTab('reports')}
+          aria-pressed={tab === 'reports'}
           className={`px-5 py-3 rounded-xl border-[2.5px] border-[#111111] font-display font-extrabold text-sm cursor-pointer ${
             tab === 'reports'
               ? 'bg-[#FFD91A] shadow-[4px_4px_0px_#111111]'
@@ -199,6 +211,7 @@ export const AdminDashboardPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setTab('recovery')}
+          aria-pressed={tab === 'recovery'}
           className={`px-5 py-3 rounded-xl border-[2.5px] border-[#111111] font-display font-extrabold text-sm cursor-pointer ${
             tab === 'recovery'
               ? 'bg-[#55CC42] shadow-[4px_4px_0px_#111111]'
@@ -210,6 +223,7 @@ export const AdminDashboardPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setTab('weights')}
+          aria-pressed={tab === 'weights'}
           className={`inline-flex items-center gap-2 px-5 py-3 rounded-xl border-[2.5px] border-[#111111] font-display font-extrabold text-sm cursor-pointer ${
             tab === 'weights'
               ? 'bg-[#8056F5] text-white shadow-[4px_4px_0px_#111111]'
@@ -224,16 +238,21 @@ export const AdminDashboardPage: React.FC = () => {
       {/* TAB 1: RECENT REPORTS (ULTRA SIMPLE) */}
       {tab === 'reports' && (
         <div className="brutal-card bg-[#FFFDF8] overflow-hidden">
-          <div className="px-6 py-4 bg-white border-b-[2.5px] border-[#111111]">
+          <div className="px-6 py-4 bg-white border-b-[2.5px] border-[#111111] flex items-center justify-between gap-4">
             <h2 className="font-display font-extrabold text-xl text-[#111111]">Recent Reports</h2>
+            {totalReportPages > 1 && (
+              <span className="text-xs font-mono-num font-bold text-neutral-700">
+                Page {reportPage} of {totalReportPages}
+              </span>
+            )}
           </div>
 
           {loading ? (
-            <div className="p-8 text-center text-sm font-bold text-neutral-600">
+            <div className="p-8 text-center text-sm font-bold text-neutral-700">
               Loading reports...
             </div>
           ) : items.length === 0 ? (
-            <div className="p-8 text-center text-sm font-bold text-neutral-600">
+            <div className="p-8 text-center text-sm font-bold text-neutral-700">
               No reports found.
             </div>
           ) : (
@@ -250,7 +269,7 @@ export const AdminDashboardPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-black/10 text-sm">
-                  {items.map((item) => (
+                  {pagedItems.map((item) => (
                     <tr key={item.id} className="hover:bg-white">
                       <td className="py-3 px-4">
                         <div className="w-14 h-14 rounded-xl overflow-hidden border-2 border-[#111111]">
@@ -269,7 +288,7 @@ export const AdminDashboardPage: React.FC = () => {
                         >
                           {item.itemName}
                         </button>
-                        <p className="text-xs text-neutral-600">{item.location}</p>
+                        <p className="text-xs text-neutral-700">{item.location}</p>
                       </td>
                       <td className="py-3 px-4">
                         <span
@@ -333,7 +352,7 @@ export const AdminDashboardPage: React.FC = () => {
                             title="Delete report"
                             aria-label={`Delete ${item.itemName}`}
                           >
-                            <Trash2 className="w-4 h-4 text-[#FF4D91]" />
+                            <Trash2 className="w-4 h-4 text-[#D92B70]" />
                           </button>
                         </div>
                       </td>
@@ -341,6 +360,31 @@ export const AdminDashboardPage: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {totalReportPages > 1 && (
+            <div className="px-6 py-4 bg-white border-t border-black/10 flex items-center justify-end gap-3">
+              <BrutalButton
+                type="button"
+                variant="white"
+                size="sm"
+                disabled={reportPage <= 1}
+                onClick={() => setReportPage((p) => Math.max(1, p - 1))}
+              >
+                <ChevronLeft className="w-4 h-4" />
+                Previous
+              </BrutalButton>
+              <BrutalButton
+                type="button"
+                variant="white"
+                size="sm"
+                disabled={reportPage >= totalReportPages}
+                onClick={() => setReportPage((p) => Math.min(totalReportPages, p + 1))}
+              >
+                Next
+                <ChevronRight className="w-4 h-4" />
+              </BrutalButton>
             </div>
           )}
         </div>
@@ -353,7 +397,7 @@ export const AdminDashboardPage: React.FC = () => {
             <div className="brutal-card p-8 bg-[#FFFDF8] text-center space-y-2">
               <Sparkles className="w-8 h-8 mx-auto text-[#8056F5]" />
               <h2 className="font-display font-extrabold text-xl">No matches to review yet</h2>
-              <p className="text-sm text-neutral-600">
+              <p className="text-sm text-neutral-700">
                 When lost and found items match, they will appear here for easy recovery
                 confirmation.
               </p>
@@ -375,16 +419,16 @@ export const AdminDashboardPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <span className="text-xs font-extrabold uppercase text-[#FF4D91]">
+                      <span className="text-xs font-extrabold uppercase text-[#D92B70]">
                         Lost Item
                       </span>
                       <h3 className="font-display font-extrabold text-base text-[#111111]">
                         {match.lostItem?.itemName}
                       </h3>
-                      <p className="text-xs text-neutral-600">
+                      <p className="text-xs text-neutral-700">
                         Owner: {match.lostItem?.reporterName}
                       </p>
-                      <p className="text-xs text-neutral-600">{match.lostItem?.location}</p>
+                      <p className="text-xs text-neutral-700">{match.lostItem?.location}</p>
                     </div>
                   </div>
 
@@ -398,16 +442,16 @@ export const AdminDashboardPage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <span className="text-xs font-extrabold uppercase text-[#28841a]">
+                      <span className="text-xs font-extrabold uppercase text-[#247818]">
                         Found Item
                       </span>
                       <h3 className="font-display font-extrabold text-base text-[#111111]">
                         {match.foundItem?.itemName}
                       </h3>
-                      <p className="text-xs text-neutral-600">
+                      <p className="text-xs text-neutral-700">
                         Finder: {match.foundItem?.reporterName}
                       </p>
-                      <p className="text-xs text-neutral-600">{match.foundItem?.location}</p>
+                      <p className="text-xs text-neutral-700">{match.foundItem?.location}</p>
                     </div>
                   </div>
                 </div>
@@ -422,7 +466,7 @@ export const AdminDashboardPage: React.FC = () => {
                   </div>
 
                   {match.status === 'Returned' ? (
-                    <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#28841a]">
+                    <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#247818]">
                       <CheckCircle2 className="w-5 h-5" />
                       Successfully Returned
                     </span>
@@ -471,8 +515,11 @@ export const AdminDashboardPage: React.FC = () => {
               ] as const
             ).map(([key, label]) => (
               <div key={key}>
-                <label className="block text-xs font-extrabold mb-1">{label}</label>
+                <label htmlFor={`weight-${key}`} className="block text-xs font-extrabold mb-1">
+                  {label}
+                </label>
                 <input
+                  id={`weight-${key}`}
                   type="number"
                   min={0}
                   max={100}

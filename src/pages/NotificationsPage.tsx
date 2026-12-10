@@ -82,10 +82,9 @@ export const NotificationsPage: React.FC = () => {
     }
     if (relatedItemId) {
       try {
-        const res = await api.listItems();
-        const found = res.items.find((i) => i.id === relatedItemId);
-        if (found) {
-          setInspectItem(found);
+        const res = await api.getItem(relatedItemId);
+        if (res.item) {
+          setInspectItem(res.item);
           return;
         }
       } catch {
@@ -132,7 +131,7 @@ export const NotificationsPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-wider text-[#8056F5]">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-[#6238D6]">
             Real-Time Alerts
           </p>
           <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-[#111111] mt-1">
@@ -171,11 +170,11 @@ export const NotificationsPage: React.FC = () => {
       {/* Notifications List */}
       {notifications.length === 0 ? (
         <div className="brutal-card p-10 bg-[#FFFDF8] text-center space-y-3">
-          <Bell className="w-10 h-10 mx-auto text-neutral-400" />
+          <Bell className="w-10 h-10 mx-auto text-neutral-500" />
           <h2 className="font-display font-extrabold text-xl text-[#111111]">
             No notifications yet
           </h2>
-          <p className="text-sm text-neutral-600 max-w-md mx-auto">
+          <p className="text-sm text-neutral-700 max-w-md mx-auto">
             When RECLAIM AI detects a potential match for your reported items or someone sends a
             response, alerts will appear here automatically.
           </p>
@@ -205,12 +204,13 @@ export const NotificationsPage: React.FC = () => {
               <div
                 key={notif.id}
                 className={`brutal-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                  notif.isRead ? 'bg-white opacity-85' : 'bg-[#FFFDF8]'
+                  notif.isRead ? 'bg-white opacity-90' : 'bg-[#FFFDF8]'
                 }`}
               >
                 <div className="flex items-start gap-4">
                   <div
                     className={`w-11 h-11 rounded-xl border-2 border-[#111111] shadow-[2px_2px_0px_#111111] flex items-center justify-center shrink-0 ${iconBox}`}
+                    aria-hidden="true"
                   >
                     <Icon className="w-5 h-5" />
                   </div>
@@ -221,14 +221,14 @@ export const NotificationsPage: React.FC = () => {
                       </h3>
                       <span
                         className={`text-[11px] font-extrabold px-2 py-0.5 rounded-md border border-[#111111] ${
-                          notif.isRead ? 'bg-neutral-100 text-neutral-600' : 'bg-[#FF4D91] text-white'
+                          notif.isRead ? 'bg-neutral-100 text-neutral-700' : 'bg-[#FF4D91] text-white'
                         }`}
                       >
                         {notif.isRead ? 'Read' : 'Unread'}
                       </span>
                     </div>
                     <p className="text-sm text-neutral-700 leading-relaxed">{notif.message}</p>
-                    <p className="text-xs font-mono-num text-neutral-500">
+                    <p className="text-xs font-mono-num text-neutral-600">
                       {new Date(notif.createdAt).toLocaleString()}
                     </p>
                   </div>

@@ -14,7 +14,7 @@ const UserSchema = new Schema<IUserDoc>({
   name: { type: String, required: true, trim: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   passwordHash: { type: String, required: true },
-  role: { type: String, enum: ['user', 'admin'], default: 'user' },
+  role: { type: String, enum: ['user', 'admin'], default: 'user', index: true },
   campusId: { type: String, trim: true },
   phone: { type: String, trim: true },
   createdAt: { type: Date, default: Date.now },
@@ -54,7 +54,7 @@ const ItemSchema = new Schema<IItemDoc>({
   brand: { type: String },
   imageUrl: { type: String },
   aiVisualSummary: { type: String },
-  date: { type: String, required: true },
+  date: { type: String, required: true, index: true },
   time: { type: String, required: true },
   location: { type: String, required: true },
   latitude: { type: Number, required: true },
@@ -66,7 +66,16 @@ const ItemSchema = new Schema<IItemDoc>({
     default: 'New',
     index: true,
   },
-  createdAt: { type: Date, default: Date.now },
+  createdAt: { type: Date, default: Date.now, index: true },
+});
+
+ItemSchema.index({ reportType: 1, status: 1, createdAt: -1 });
+ItemSchema.index({
+  itemName: 'text',
+  description: 'text',
+  location: 'text',
+  color: 'text',
+  brand: 'text',
 });
 
 export interface IMatchDoc extends Document {
@@ -109,6 +118,9 @@ const MatchSchema = new Schema<IMatchDoc>({
   createdAt: { type: Date, default: Date.now },
 });
 
+MatchSchema.index({ lostItemId: 1, foundItemId: 1 }, { unique: true });
+MatchSchema.index({ overallScore: -1, createdAt: -1 });
+
 export interface INotificationDoc extends Document {
   userId: string;
   title: string;
@@ -131,6 +143,9 @@ const NotificationSchema = new Schema<INotificationDoc>({
   createdAt: { type: Date, default: Date.now },
 });
 
+NotificationSchema.index({ userId: 1, createdAt: -1 });
+NotificationSchema.index({ userId: 1, isRead: 1 });
+
 export interface IInquiryDoc extends Document {
   matchId?: string;
   itemId: string;
@@ -144,14 +159,16 @@ export interface IInquiryDoc extends Document {
 
 const InquirySchema = new Schema<IInquiryDoc>({
   matchId: { type: String },
-  itemId: { type: String, required: true },
-  fromUserId: { type: String, required: true },
+  itemId: { type: String, required: true, index: true },
+  fromUserId: { type: String, required: true, index: true },
   fromName: { type: String, required: true },
-  toUserId: { type: String, required: true },
+  toUserId: { type: String, required: true, index: true },
   message: { type: String, required: true },
   contactShare: { type: String },
   createdAt: { type: Date, default: Date.now },
 });
+
+InquirySchema.index({ fromUserId: 1, toUserId: 1, createdAt: -1 });
 
 export const UserModel = mongoose.models.User || mongoose.model<IUserDoc>('User', UserSchema);
 export const ItemModel = mongoose.models.Item || mongoose.model<IItemDoc>('Item', ItemSchema);

@@ -87,19 +87,38 @@ export const api = {
   listItems: (params?: {
     q?: string;
     category?: string;
+    location?: string;
     type?: string;
     date?: string;
     mine?: boolean;
+    lat?: number;
+    lng?: number;
+    radiusKm?: number;
+    page?: number;
+    limit?: number;
   }) => {
     const qs = new URLSearchParams();
     if (params?.q) qs.set('q', params.q);
     if (params?.category) qs.set('category', params.category);
+    if (params?.location) qs.set('location', params.location);
     if (params?.type) qs.set('type', params.type);
     if (params?.date) qs.set('date', params.date);
     if (params?.mine) qs.set('mine', 'true');
+    if (params?.lat !== undefined) qs.set('lat', String(params.lat));
+    if (params?.lng !== undefined) qs.set('lng', String(params.lng));
+    if (params?.radiusKm !== undefined) qs.set('radiusKm', String(params.radiusKm));
+    if (params?.page !== undefined) qs.set('page', String(params.page));
+    if (params?.limit !== undefined) qs.set('limit', String(params.limit));
     const qStr = qs.toString();
-    return apiRequest<{ items: ItemRecord[] }>(`/api/items${qStr ? `?${qStr}` : ''}`);
+    return apiRequest<{
+      items: ItemRecord[];
+      total?: number;
+      page?: number;
+      totalPages?: number;
+    }>(`/api/items${qStr ? `?${qStr}` : ''}`);
   },
+
+  getItem: (id: string) => apiRequest<{ item: ItemRecord }>(`/api/items/${id}`),
 
   createItem: (body: {
     reportType: ReportType;
@@ -150,6 +169,9 @@ export const api = {
     }),
 
   listInquiries: () => apiRequest<{ inquiries: InquiryRecord[] }>('/api/inquiries'),
+
+  getStreamTicket: () =>
+    apiRequest<{ ticket: string }>('/api/notifications/stream-ticket', { method: 'POST' }),
 
   listNotifications: () =>
     apiRequest<{ notifications: NotificationRecord[] }>('/api/notifications'),

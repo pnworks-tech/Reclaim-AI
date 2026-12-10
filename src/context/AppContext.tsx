@@ -126,7 +126,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setGlobalSearchQuery(opts.searchQuery);
       }
       setPage(next);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (typeof window.scrollTo === 'function') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     },
     []
   );
@@ -135,36 +137,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     refreshStatusAndStats();
   }, [refreshStatusAndStats]);
 
-  // Real-time notification stream via SSE + polling fallback
+  // Real-time notification stream via short-lived SSE ticket + polling fallback
   useEffect(() => {
     const token = getAuthToken();
     if (!user || !token) return;
 
     refreshNotifications();
 
-    const eventSource = new EventSource(
-      `/api/notifications/stream?token=${encodeURIComponent(token)}`
-    );
+    let cancelled = false;
+    let eventSource: EventSource | null = null;
 
-    eventSource.onmessage = (event) => {
-      try {
-        const incoming = JSON.parse(event.data) as NotificationRecord;
-        setNotifications((prev) => {
-          if (prev.some((n) => n.id === incoming.id)) return prev;
-          return [incoming, ...prev];
+    if (typeof EventSource !== 'undefined') {
+      api
+        .getStreamTicket()
+        .then(({ ticket }) => {
+          if (cancelled) return;
+          eventSource = new EventSource(
+            `/api/notifications/stream?ticket=${encodeURIComponent(ticket)}`
+          );
+          eventSource.onmessage = (event) => {
+            try {
+              const incoming = JSON.parse(event.data) as NotificationRecord;
+              setNotifications((prev) => {
+                if (prev.some((n) => n.id === incoming.id)) return prev;
+                return [incoming, ...prev];
+              });
+              pushToast(incoming.title, 'success');
+            } catch {
+              // Ignore heartbeat/parse error
+            }
+          };
+        })
+        .catch(() => {
+          // Polling fallback remains active
         });
-        pushToast(incoming.title, 'success');
-      } catch {
-        // Ignore heartbeat/parse error
-      }
-    };
+    }
 
     const pollInterval = setInterval(() => {
       refreshNotifications();
     }, 15000);
 
     return () => {
-      eventSource.close();
+      cancelled = true;
+      eventSource?.close();
       clearInterval(pollInterval);
     };
   }, [user, refreshNotifications, pushToast]);

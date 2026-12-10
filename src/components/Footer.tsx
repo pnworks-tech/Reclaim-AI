@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ReclaimLogo } from './ReclaimLogo';
@@ -43,6 +43,15 @@ const TOPIC_CONTENT: Record<
 export const Footer: React.FC = () => {
   const { navigate } = useApp();
   const [topic, setTopic] = useState<InfoTopic>(null);
+
+  useEffect(() => {
+    if (!topic) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTopic(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [topic]);
 
   return (
     <footer className="border-t-[2.5px] border-[#111111] bg-[#FFFDF8] mt-16">
@@ -100,7 +109,7 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        <div className="mt-8 pt-6 border-t border-black/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-neutral-600">
+        <div className="mt-8 pt-6 border-t border-black/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-neutral-700">
           <p>&copy; {new Date().getFullYear()} RECLAIM AI. Built for campuses and public spaces.</p>
           <p>Interactive maps powered by OpenStreetMap &amp; Leaflet.</p>
         </div>
@@ -111,10 +120,14 @@ export const Footer: React.FC = () => {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="footer-topic-title"
         >
           <div className="brutal-card w-full max-w-lg bg-[#FFFDF8] p-6">
             <div className="flex items-center justify-between gap-3 pb-3 border-b border-black/10">
-              <h3 className="font-display font-extrabold text-xl text-[#111111]">
+              <h3
+                id="footer-topic-title"
+                className="font-display font-extrabold text-xl text-[#111111]"
+              >
                 {TOPIC_CONTENT[topic].title}
               </h3>
               <button

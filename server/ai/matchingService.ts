@@ -1,7 +1,9 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { GoogleGenAI, Type } from '@google/genai';
 import { getGeminiApiKey, getMatchingWeights } from '../config.ts';
+import { isValidCoordinates, isValidIsoDate } from '../auth/security.ts';
 import { store } from '../db/store.ts';
 import { emitNotification } from '../notifications/hub.ts';
 import type {
@@ -15,8 +17,8 @@ export interface SignalComparisonResult {
   imageScore: number | null;
   textScore: number;
   categoryScore: number;
-  locationScore: number;
-  dateTimeScore: number;
+  locationScore: number | null;
+  dateTimeScore: number | null;
   availableSignals: SignalName[];
   isAiPowered: boolean;
   aiEngineLabel: string;
@@ -31,8 +33,31 @@ export interface AIMatchProvider {
 
 const ASSETS_IMAGES_DIR = path.resolve(process.cwd(), 'src', 'assets', 'images');
 
+// Bounded LRU-style embedding cache to reduce repeated Gemini embedding API calls
+const MAX_EMBED_CACHE = 500;
+const embeddingCache = new Map<string, number[]>();
+
+function getCachedEmbedding(key: string): number[] | undefined {
+  const val = embeddingCache.get(key);
+  if (val) {
+    embeddingCache.delete(key);
+    embeddingCache.set(key, val);
+  }
+  return val;
+}
+
+function setCachedEmbedding(key: string, vec: number[]): void {
+  if (embeddingCache.size >= MAX_EMBED_CACHE) {
+    const oldest = embeddingCache.keys().next().value;
+    if (oldest !== undefined) {
+      embeddingCache.delete(oldest);
+    }
+  }
+  embeddingCache.set(key, vec);
+}
+
 function loadImageInlineData(imageUrl?: string): { mimeType: string; data: string } | null {
-  if (!imageUrl) return null;
+  if (!imageUrl || typeof imageUrl !== 'string') return null;
   if (imageUrl.startsWith('data:image/')) {
     const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(imageUrl);
     if (!match) return null;
@@ -70,9 +95,17 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
   return R * c;
 }
 
-export function computeCategoryScore(lost: ItemRecord, found: ItemRecord): { score: number; reason?: string } {
-  if (lost.category === found.category) {
-    return { score: 100, reason: `Same category: ${lost.category}` };
+export function computeCategoryScore(
+  lost: Partial<ItemRecord>,
+  found: Partial<ItemRecord>
+): { score: number; reason?: string } {
+  const lostCat = (lost.category || '').trim();
+  const foundCat = (found.category || '').trim();
+  if (!lostCat || !foundCat) {
+    return { score: 0 };
+  }
+  if (lostCat === foundCat) {
+    return { score: 100, reason: `Same category: ${lostCat}` };
   }
   const relatedPairs: Record<string, string[]> = {
     'Wallets and Money': ['Bags', 'Identity Cards', 'Accessories'],
@@ -82,20 +115,45 @@ export function computeCategoryScore(lost: ItemRecord, found: ItemRecord): { sco
     Bags: ['Wallets and Money', 'Books and Stationery', 'Clothing'],
     Keys: ['Accessories'],
   };
-  if (relatedPairs[lost.category]?.includes(found.category)) {
-    return { score: 45, reason: `Related categories (${lost.category} / ${found.category})` };
+  if (relatedPairs[lostCat]?.includes(foundCat)) {
+    return { score: 45, reason: `Related categories (${lostCat} / ${foundCat})` };
   }
   return { score: 0 };
 }
 
-export function computeLocationScore(lost: ItemRecord, found: ItemRecord): { score: number; reason?: string } {
-  const distKm = haversineKm(lost.latitude, lost.longitude, found.latitude, found.longitude);
-  const meters = Math.round(distKm * 1000);
-  const lostLoc = lost.location.toLowerCase();
-  const foundLoc = found.location.toLowerCase();
+export function computeLocationScore(
+  lost: Partial<ItemRecord>,
+  found: Partial<ItemRecord>
+): { score: number | null; reason?: string } {
+  const lostLoc = (lost.location || '').toLowerCase();
+  const foundLoc = (found.location || '').toLowerCase();
+  const hasCoords =
+    typeof lost.latitude === 'number' &&
+    typeof lost.longitude === 'number' &&
+    typeof found.latitude === 'number' &&
+    typeof found.longitude === 'number' &&
+    isValidCoordinates(lost.latitude, lost.longitude) &&
+    isValidCoordinates(found.latitude, found.longitude);
+
   const sharedWords = lostLoc
     .split(/[^a-z0-9]+/)
     .filter((w) => w.length > 3 && foundLoc.includes(w));
+
+  if (!hasCoords) {
+    if (!lostLoc || !foundLoc) {
+      return { score: null };
+    }
+    if (lostLoc === foundLoc) {
+      return { score: 90, reason: `Matching location name: ${lost.location}` };
+    }
+    if (sharedWords.length > 0) {
+      return { score: Math.min(80, 45 + sharedWords.length * 15), reason: 'Similar location description' };
+    }
+    return { score: 15 };
+  }
+
+  const distKm = haversineKm(lost.latitude!, lost.longitude!, found.latitude!, found.longitude!);
+  const meters = Math.round(distKm * 1000);
 
   let score = 10;
   if (distKm <= 0.15) score = 98;
@@ -111,24 +169,38 @@ export function computeLocationScore(lost: ItemRecord, found: ItemRecord): { sco
 
   let reason: string | undefined;
   if (score >= 80) {
-    reason = meters < 1000 ? `Reported within ${meters} meters` : `Reported nearby (${distKm.toFixed(1)} km)`;
+    reason =
+      meters < 1000
+        ? `Reported within ${meters} meters`
+        : `Reported nearby (${distKm.toFixed(1)} km)`;
   } else if (score >= 55) {
     reason = `Moderate proximity (${distKm.toFixed(1)} km apart)`;
   }
   return { score, reason };
 }
 
-export function computeDateTimeScore(lost: ItemRecord, found: ItemRecord): { score: number; reason?: string } {
-  const parseDt = (dateStr: string, timeStr: string) => {
-    const safeTime = timeStr && /^\d{2}:\d{2}/.test(timeStr) ? timeStr.slice(0, 5) : '12:00';
-    const d = new Date(`${dateStr}T${safeTime}:00`);
-    return Number.isNaN(d.getTime()) ? new Date(dateStr) : d;
-  };
-  const lostDate = parseDt(lost.date, lost.time);
-  const foundDate = parseDt(found.date, found.time);
-  if (Number.isNaN(lostDate.getTime()) || Number.isNaN(foundDate.getTime())) {
-    return { score: 50 };
+export function computeDateTimeScore(
+  lost: Partial<ItemRecord>,
+  found: Partial<ItemRecord>
+): { score: number | null; reason?: string } {
+  const lostDateStr = (lost.date || '').trim();
+  const foundDateStr = (found.date || '').trim();
+
+  if (!isValidIsoDate(lostDateStr) || !isValidIsoDate(foundDateStr)) {
+    return { score: null };
   }
+
+  const parseDt = (dateStr: string, timeStr?: string) => {
+    const safeTime = timeStr && /^([01]\d|2[0-3]):[0-5]\d/.test(timeStr.trim()) ? timeStr.trim().slice(0, 5) : '12:00';
+    return new Date(`${dateStr}T${safeTime}:00Z`);
+  };
+
+  const lostDate = parseDt(lostDateStr, lost.time);
+  const foundDate = parseDt(foundDateStr, found.time);
+  if (Number.isNaN(lostDate.getTime()) || Number.isNaN(foundDate.getTime())) {
+    return { score: null };
+  }
+
   const diffHours = (foundDate.getTime() - lostDate.getTime()) / 3600_000;
   const absHours = Math.abs(diffHours);
   const absDays = absHours / 24;
@@ -170,12 +242,14 @@ const SYNONYMS: Record<string, string[]> = {
   library: ['reading', 'study', 'stacks'],
 };
 
+const STOPWORDS = new Set(['the', 'and', 'with', 'near', 'from', 'that', 'this', 'have']);
+
 function expandTokens(text: string): Set<string> {
-  const raw = text
+  const raw = (text || '')
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
-    .filter((t) => t.length >= 2 && !['the', 'and', 'with', 'near', 'from', 'that', 'this', 'have'].includes(t));
+    .filter((t) => t.length >= 2 && !STOPWORDS.has(t));
 
   const expanded = new Set<string>(raw);
   for (const token of raw) {
@@ -203,13 +277,16 @@ function cosineSimilarity(a: number[], b: number[]): number {
   return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
-class LocalDemoMatchProvider implements AIMatchProvider {
+export class LocalDemoMatchProvider implements AIMatchProvider {
   readonly name = 'Local Heuristic (Demo Mode)';
   readonly isRealAi = false;
 
-  async compareItems(lost: ItemRecord, found: ItemRecord): Promise<SignalComparisonResult> {
-    const lostText = `${lost.itemName} ${lost.description} ${lost.color} ${lost.brand || ''}`;
-    const foundText = `${found.itemName} ${found.description} ${found.color} ${found.brand || ''}`;
+  async compareItems(
+    lost: Partial<ItemRecord>,
+    found: Partial<ItemRecord>
+  ): Promise<SignalComparisonResult> {
+    const lostText = `${lost.itemName || ''} ${lost.description || ''} ${lost.color || ''} ${lost.brand || ''}`;
+    const foundText = `${found.itemName || ''} ${found.description || ''} ${found.color || ''} ${found.brand || ''}`;
 
     const lostTokens = expandTokens(lostText);
     const foundTokens = expandTokens(foundText);
@@ -219,37 +296,48 @@ class LocalDemoMatchProvider implements AIMatchProvider {
       if (foundTokens.has(t)) overlap++;
     }
     const union = new Set([...lostTokens, ...foundTokens]).size || 1;
-    const jaccard = overlap / union;
+    const jaccard = lostTokens.size === 0 && foundTokens.size === 0 ? 0 : overlap / union;
 
     // Color & brand boost
-    const lostColor = lost.color.toLowerCase();
-    const foundColor = found.color.toLowerCase();
-    const colorMatch =
+    const lostColor = (lost.color || '').trim().toLowerCase();
+    const foundColor = (found.color || '').trim().toLowerCase();
+    const lostColorTokens = expandTokens(lostColor);
+    const foundColorTokens = expandTokens(foundColor);
+    const colorMatch = Boolean(
       lostColor &&
-      foundColor &&
-      (lostColor.includes(foundColor) ||
-        foundColor.includes(lostColor) ||
-        [...expandTokens(lostColor)].some((c) => expandTokens(foundColor).has(c)));
+        foundColor &&
+        (lostColor.includes(foundColor) ||
+          foundColor.includes(lostColor) ||
+          [...lostColorTokens].some((c) => foundColorTokens.has(c)))
+    );
 
-    const brandMatch =
-      lost.brand &&
-      found.brand &&
-      lost.brand.toLowerCase() !== 'unknown' &&
-      found.brand.toLowerCase() !== 'unknown' &&
-      (lost.brand.toLowerCase().includes(found.brand.toLowerCase()) ||
-        found.brand.toLowerCase().includes(lost.brand.toLowerCase()));
+    const lostBrand = (lost.brand || '').trim().toLowerCase();
+    const foundBrand = (found.brand || '').trim().toLowerCase();
+    const brandMatch = Boolean(
+      lostBrand &&
+        foundBrand &&
+        lostBrand !== 'unknown' &&
+        foundBrand !== 'unknown' &&
+        (lostBrand.includes(foundBrand) || foundBrand.includes(lostBrand))
+    );
 
-    let textScore = Math.round(Math.min(96, jaccard * 145 + (colorMatch ? 18 : 0) + (brandMatch ? 15 : 0)));
+    let textScore = Math.round(
+      Math.min(100, jaccard * 145 + (colorMatch ? 18 : 0) + (brandMatch ? 15 : 0))
+    );
     if (textScore < 10 && overlap > 0) textScore = 22;
 
     const cat = computeCategoryScore(lost, found);
     const loc = computeLocationScore(lost, found);
     const dt = computeDateTimeScore(lost, found);
 
+    const availableSignals: SignalName[] = ['text', 'category'];
+    if (loc.score !== null) availableSignals.push('location');
+    if (dt.score !== null) availableSignals.push('datetime');
+
     const reasons: string[] = [];
     if (cat.reason) reasons.push(cat.reason);
-    if (colorMatch) reasons.push(`Matching color profile (${lost.color})`);
-    if (brandMatch) reasons.push(`Matching brand (${lost.brand})`);
+    if (colorMatch && lost.color) reasons.push(`Matching color profile (${lost.color})`);
+    if (brandMatch && lost.brand) reasons.push(`Matching brand (${lost.brand})`);
     if (textScore >= 60) reasons.push('High keyword and description overlap');
     if (loc.reason) reasons.push(loc.reason);
     if (dt.reason) reasons.push(dt.reason);
@@ -261,7 +349,7 @@ class LocalDemoMatchProvider implements AIMatchProvider {
       categoryScore: cat.score,
       locationScore: loc.score,
       dateTimeScore: dt.score,
-      availableSignals: ['text', 'category', 'location', 'datetime'],
+      availableSignals,
       isAiPowered: false,
       aiEngineLabel: this.name,
       matchingReasons:
@@ -308,34 +396,64 @@ class GeminiAIMatchProvider implements AIMatchProvider {
     }
   }
 
+  private async getEmbeddings(textA: string, textB: string): Promise<[number[], number[]]> {
+    const keyA = crypto.createHash('sha256').update(textA).digest('hex');
+    const keyB = crypto.createHash('sha256').update(textB).digest('hex');
+    const cachedA = getCachedEmbedding(keyA);
+    const cachedB = getCachedEmbedding(keyB);
+    if (cachedA && cachedB) {
+      return [cachedA, cachedB];
+    }
+
+    const toFetch: string[] = [];
+    if (!cachedA) toFetch.push(textA);
+    if (!cachedB && keyB !== keyA) toFetch.push(textB);
+
+    const embedResult = await this.ai.models.embedContent({
+      model: 'gemini-embedding-2',
+      contents: toFetch,
+    });
+
+    let idx = 0;
+    let vecA = cachedA;
+    if (!vecA) {
+      vecA = embedResult.embeddings?.[idx++]?.values;
+      if (vecA) setCachedEmbedding(keyA, vecA);
+    }
+    let vecB = cachedB;
+    if (!vecB) {
+      vecB = keyB === keyA ? vecA : embedResult.embeddings?.[idx]?.values;
+      if (vecB) setCachedEmbedding(keyB, vecB);
+    }
+
+    if (!vecA || !vecB) {
+      throw new Error('Embedding vectors missing from Gemini API response');
+    }
+    return [vecA, vecB];
+  }
+
   async compareItems(lost: ItemRecord, found: ItemRecord): Promise<SignalComparisonResult> {
     const cat = computeCategoryScore(lost, found);
     const loc = computeLocationScore(lost, found);
     const dt = computeDateTimeScore(lost, found);
 
-    const availableSignals: SignalName[] = ['text', 'category', 'location', 'datetime'];
+    const availableSignals: SignalName[] = ['text', 'category'];
+    if (loc.score !== null) availableSignals.push('location');
+    if (dt.score !== null) availableSignals.push('datetime');
+
     const reasons: string[] = [];
     if (cat.reason) reasons.push(cat.reason);
     if (loc.reason) reasons.push(loc.reason);
     if (dt.reason) reasons.push(dt.reason);
 
     // 1. Text similarity using Gemini Embeddings (gemini-embedding-2)
-    const lostText = `${lost.itemName}. Category: ${lost.category}. Color: ${lost.color}. Brand: ${lost.brand || 'unspecified'}. Description: ${lost.description}`;
-    const foundText = `${found.itemName}. Category: ${found.category}. Color: ${found.color}. Brand: ${found.brand || 'unspecified'}. Description: ${found.description}`;
+    const lostText = `${lost.itemName || ''}. Category: ${lost.category || ''}. Color: ${lost.color || ''}. Brand: ${lost.brand || 'unspecified'}. Description: ${lost.description || ''}`;
+    const foundText = `${found.itemName || ''}. Category: ${found.category || ''}. Color: ${found.color || ''}. Brand: ${found.brand || 'unspecified'}. Description: ${found.description || ''}`;
 
-    const embedResult = await this.ai.models.embedContent({
-      model: 'gemini-embedding-2',
-      contents: [lostText, foundText],
-    });
-
-    const vecA = embedResult.embeddings?.[0]?.values;
-    const vecB = embedResult.embeddings?.[1]?.values;
-    if (!vecA || !vecB) {
-      throw new Error('Embedding vectors missing from Gemini API response');
-    }
+    const [vecA, vecB] = await this.getEmbeddings(lostText, foundText);
 
     const rawCosine = cosineSimilarity(vecA, vecB);
-    // Typical embedding cosine similarity for related vs unrelated text sits between ~0.45 and ~0.92
+    // Typical embedding cosine similarity for related vs unrelated text sits between ~0.35 and ~0.90
     const normalizedTextScore = Math.round(
       Math.max(0, Math.min(100, ((rawCosine - 0.35) / 0.55) * 100))
     );
@@ -423,19 +541,19 @@ export function computeWeightedOverallScore(
     weightedSum += signals.imageScore * weights.image;
     totalAvailableWeight += weights.image;
   }
-  if (signals.availableSignals.includes('text')) {
+  if (signals.availableSignals.includes('text') && signals.textScore !== null) {
     weightedSum += signals.textScore * weights.text;
     totalAvailableWeight += weights.text;
   }
-  if (signals.availableSignals.includes('category')) {
+  if (signals.availableSignals.includes('category') && signals.categoryScore !== null) {
     weightedSum += signals.categoryScore * weights.category;
     totalAvailableWeight += weights.category;
   }
-  if (signals.availableSignals.includes('location')) {
+  if (signals.availableSignals.includes('location') && signals.locationScore !== null) {
     weightedSum += signals.locationScore * weights.location;
     totalAvailableWeight += weights.location;
   }
-  if (signals.availableSignals.includes('datetime')) {
+  if (signals.availableSignals.includes('datetime') && signals.dateTimeScore !== null) {
     weightedSum += signals.dateTimeScore * weights.datetime;
     totalAvailableWeight += weights.datetime;
   }
@@ -459,12 +577,15 @@ export async function analyzeUploadedItemImage(imageUrl?: string): Promise<strin
   return provider.extractVisualSummary(imageUrl);
 }
 
-export async function runMatchingForItem(targetItem: ItemRecord): Promise<MatchRecord[]> {
+export async function runMatchingForItem(
+  targetItem: ItemRecord,
+  preloadedItems?: ItemRecord[]
+): Promise<MatchRecord[]> {
   if (targetItem.status === 'Rejected' || targetItem.status === 'Returned') {
     return [];
   }
 
-  const allItems = await store.listItems();
+  const allItems = preloadedItems || (await store.listItems());
   const oppositeType = targetItem.reportType === 'lost' ? 'found' : 'lost';
   const candidates = allItems.filter(
     (item) =>
@@ -486,8 +607,8 @@ export async function runMatchingForItem(targetItem: ItemRecord): Promise<MatchR
     // Quick pre-filter: skip wildly unrelated categories if text also has zero overlap
     const cat = computeCategoryScore(lost, found);
     if (cat.score === 0) {
-      const lostTok = expandTokens(`${lost.itemName} ${lost.description}`);
-      const foundTok = expandTokens(`${found.itemName} ${found.description}`);
+      const lostTok = expandTokens(`${lost.itemName || ''} ${lost.description || ''}`);
+      const foundTok = expandTokens(`${found.itemName || ''} ${found.description || ''}`);
       let shared = 0;
       for (const t of lostTok) if (foundTok.has(t)) shared++;
       if (shared === 0) continue;
@@ -525,7 +646,7 @@ export async function runMatchingForItem(targetItem: ItemRecord): Promise<MatchR
 
     createdOrUpdatedMatches.push(match);
 
-    if (overallScore >= 70) {
+    if (overallScore >= 70 && match.status !== 'Dismissed' && match.status !== 'Returned') {
       if (lost.status === 'New' || lost.status === 'Waiting') {
         await store.updateItem(lost.id, { status: 'Matched' });
       }
@@ -533,24 +654,29 @@ export async function runMatchingForItem(targetItem: ItemRecord): Promise<MatchR
         await store.updateItem(found.id, { status: 'Matched' });
       }
 
-      // Notify lost item owner
       if (lost.userId !== found.userId) {
-        await emitNotification({
-          userId: lost.userId,
-          title: 'Possible Match Found!',
-          message: `We found a similar ${found.itemName} near ${found.location} (${overallScore}% match). Check the AI Match Center to view details.`,
-          type: 'match',
-          relatedItemId: lost.id,
-          relatedMatchId: match.id,
-        });
-        await emitNotification({
-          userId: found.userId,
-          title: 'Lost Report Matched!',
-          message: `Your found item "${found.itemName}" matched a lost report (${overallScore}% confidence).`,
-          type: 'match',
-          relatedItemId: found.id,
-          relatedMatchId: match.id,
-        });
+        const lostAlreadyNotified = await store.hasMatchNotification(lost.userId, match.id);
+        if (!lostAlreadyNotified) {
+          await emitNotification({
+            userId: lost.userId,
+            title: 'Possible Match Found!',
+            message: `We found a similar ${found.itemName} near ${found.location} (${overallScore}% match). Check the AI Match Center to view details.`,
+            type: 'match',
+            relatedItemId: lost.id,
+            relatedMatchId: match.id,
+          });
+        }
+        const foundAlreadyNotified = await store.hasMatchNotification(found.userId, match.id);
+        if (!foundAlreadyNotified) {
+          await emitNotification({
+            userId: found.userId,
+            title: 'Lost Report Matched!',
+            message: `Your found item "${found.itemName}" matched a lost report (${overallScore}% confidence).`,
+            type: 'match',
+            relatedItemId: found.id,
+            relatedMatchId: match.id,
+          });
+        }
       }
     }
   }
@@ -565,7 +691,7 @@ export async function runFullMatchSweep(): Promise<MatchRecord[]> {
   );
   const results: MatchRecord[] = [];
   for (const lost of lostItems) {
-    const matches = await runMatchingForItem(lost);
+    const matches = await runMatchingForItem(lost, items);
     results.push(...matches);
   }
   return results;

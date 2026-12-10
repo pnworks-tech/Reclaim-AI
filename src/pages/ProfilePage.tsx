@@ -91,6 +91,15 @@ export const ProfilePage: React.FC = () => {
     }
   }, [user]);
 
+  useEffect(() => {
+    if (!editingItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEditingItem(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingItem]);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
@@ -241,6 +250,7 @@ export const ProfilePage: React.FC = () => {
               setAuthTab('login');
               setAuthError('');
             }}
+            aria-pressed={authTab === 'login'}
             className={`py-2.5 rounded-xl font-display font-extrabold text-xs sm:text-sm cursor-pointer ${
               authTab === 'login' ? 'bg-[#FFD91A] text-[#111111]' : 'text-neutral-700'
             }`}
@@ -253,6 +263,7 @@ export const ProfilePage: React.FC = () => {
               setAuthTab('register');
               setAuthError('');
             }}
+            aria-pressed={authTab === 'register'}
             className={`py-2.5 rounded-xl font-display font-extrabold text-xs sm:text-sm cursor-pointer ${
               authTab === 'register' ? 'bg-[#55CC42] text-[#111111]' : 'text-neutral-700'
             }`}
@@ -265,6 +276,7 @@ export const ProfilePage: React.FC = () => {
               setAuthTab('admin');
               setAuthError('');
             }}
+            aria-pressed={authTab === 'admin'}
             className={`py-2.5 rounded-xl font-display font-extrabold text-xs sm:text-sm cursor-pointer ${
               authTab === 'admin' ? 'bg-[#8056F5] text-white' : 'text-neutral-700'
             }`}
@@ -275,7 +287,10 @@ export const ProfilePage: React.FC = () => {
 
         <div className="brutal-card p-6 sm:p-8 bg-[#FFFDF8]">
           {authError && (
-            <div className="mb-5 p-3.5 rounded-xl bg-[#FFE4EE] border-2 border-[#111111] text-sm font-bold text-[#111111]">
+            <div
+              role="alert"
+              className="mb-5 p-3.5 rounded-xl bg-[#FFE4EE] border-2 border-[#111111] text-sm font-bold text-[#111111]"
+            >
               {authError}
             </div>
           )}
@@ -284,10 +299,14 @@ export const ProfilePage: React.FC = () => {
             <div className="space-y-6">
               <form onSubmit={handleLogin} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+                  <label
+                    htmlFor="login-email"
+                    className="block text-sm font-extrabold text-[#111111] mb-1.5"
+                  >
                     Email
                   </label>
                   <input
+                    id="login-email"
                     type="email"
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
@@ -297,10 +316,14 @@ export const ProfilePage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+                  <label
+                    htmlFor="login-password"
+                    className="block text-sm font-extrabold text-[#111111] mb-1.5"
+                  >
                     Password
                   </label>
                   <input
+                    id="login-password"
                     type="password"
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
@@ -321,7 +344,7 @@ export const ProfilePage: React.FC = () => {
               </form>
 
               <div className="pt-5 border-t border-black/10 space-y-3">
-                <p className="text-xs font-extrabold uppercase tracking-wide text-neutral-600">
+                <p className="text-xs font-extrabold uppercase tracking-wide text-neutral-700">
                   Quick Demo Student Accounts
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -351,10 +374,14 @@ export const ProfilePage: React.FC = () => {
           {authTab === 'register' && (
             <form onSubmit={handleRegister} className="space-y-4">
               <div>
-                <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+                <label
+                  htmlFor="reg-name"
+                  className="block text-sm font-extrabold text-[#111111] mb-1.5"
+                >
                   Full Name
                 </label>
                 <input
+                  id="reg-name"
                   type="text"
                   value={regName}
                   onChange={(e) => setRegName(e.target.value)}
@@ -365,10 +392,14 @@ export const ProfilePage: React.FC = () => {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+                  <label
+                    htmlFor="reg-email"
+                    className="block text-sm font-extrabold text-[#111111] mb-1.5"
+                  >
                     Email
                   </label>
                   <input
+                    id="reg-email"
                     type="email"
                     value={regEmail}
                     onChange={(e) => setRegEmail(e.target.value)}
@@ -378,10 +409,14 @@ export const ProfilePage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+                  <label
+                    htmlFor="reg-campus-id"
+                    className="block text-sm font-extrabold text-[#111111] mb-1.5"
+                  >
                     Campus ID (optional)
                   </label>
                   <input
+                    id="reg-campus-id"
                     type="text"
                     value={regCampusId}
                     onChange={(e) => setRegCampusId(e.target.value)}
@@ -392,10 +427,14 @@ export const ProfilePage: React.FC = () => {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+                  <label
+                    htmlFor="reg-password"
+                    className="block text-sm font-extrabold text-[#111111] mb-1.5"
+                  >
                     Password
                   </label>
                   <input
+                    id="reg-password"
                     type="password"
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
@@ -405,10 +444,14 @@ export const ProfilePage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+                  <label
+                    htmlFor="reg-confirm"
+                    className="block text-sm font-extrabold text-[#111111] mb-1.5"
+                  >
                     Confirm Password
                   </label>
                   <input
+                    id="reg-confirm"
                     type="password"
                     value={regConfirm}
                     onChange={(e) => setRegConfirm(e.target.value)}
@@ -433,7 +476,7 @@ export const ProfilePage: React.FC = () => {
           {authTab === 'admin' && (
             <form onSubmit={handleAdminSubmit} className="space-y-4">
               <div className="p-4 rounded-xl bg-[#F2ECFF] border-2 border-[#111111] flex items-start gap-3">
-                <Shield className="w-5 h-5 text-[#8056F5] shrink-0 mt-0.5" />
+                <Shield className="w-5 h-5 text-[#6238D6] shrink-0 mt-0.5" />
                 <div className="text-xs text-[#111111] leading-relaxed">
                   {showFirstRunAdminClaim ? (
                     <>
@@ -457,10 +500,14 @@ export const ProfilePage: React.FC = () => {
 
               {showFirstRunAdminClaim && (
                 <div>
-                  <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+                  <label
+                    htmlFor="admin-name"
+                    className="block text-sm font-extrabold text-[#111111] mb-1.5"
+                  >
                     Admin Name
                   </label>
                   <input
+                    id="admin-name"
                     type="text"
                     value={adminName}
                     onChange={(e) => setAdminName(e.target.value)}
@@ -472,10 +519,14 @@ export const ProfilePage: React.FC = () => {
 
               {(!status?.adminPasscodeEnvSet || showFirstRunAdminClaim) && (
                 <div>
-                  <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+                  <label
+                    htmlFor="admin-email"
+                    className="block text-sm font-extrabold text-[#111111] mb-1.5"
+                  >
                     Admin Email
                   </label>
                   <input
+                    id="admin-email"
                     type="email"
                     value={adminEmail}
                     onChange={(e) => setAdminEmail(e.target.value)}
@@ -487,10 +538,14 @@ export const ProfilePage: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+                <label
+                  htmlFor="admin-password"
+                  className="block text-sm font-extrabold text-[#111111] mb-1.5"
+                >
                   {status?.adminPasscodeEnvSet ? 'Admin Passcode' : 'Admin Password'}
                 </label>
                 <input
+                  id="admin-password"
                   type="password"
                   value={adminPassword}
                   onChange={(e) => setAdminPassword(e.target.value)}
@@ -584,8 +639,11 @@ export const ProfilePage: React.FC = () => {
           <h2 className="font-display font-extrabold text-lg text-[#111111]">Edit Profile</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-extrabold mb-1">Full Name</label>
+              <label htmlFor="edit-profile-name" className="block text-xs font-extrabold mb-1">
+                Full Name
+              </label>
               <input
+                id="edit-profile-name"
                 type="text"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
@@ -594,8 +652,11 @@ export const ProfilePage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-extrabold mb-1">Campus ID</label>
+              <label htmlFor="edit-profile-campus" className="block text-xs font-extrabold mb-1">
+                Campus ID
+              </label>
               <input
+                id="edit-profile-campus"
                 type="text"
                 value={editCampusId}
                 onChange={(e) => setEditCampusId(e.target.value)}
@@ -603,8 +664,11 @@ export const ProfilePage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-extrabold mb-1">Phone</label>
+              <label htmlFor="edit-profile-phone" className="block text-xs font-extrabold mb-1">
+                Phone
+              </label>
               <input
+                id="edit-profile-phone"
                 type="text"
                 value={editPhone}
                 onChange={(e) => setEditPhone(e.target.value)}
@@ -640,6 +704,7 @@ export const ProfilePage: React.FC = () => {
             key={t.id}
             type="button"
             onClick={() => setProfileTab(t.id as any)}
+            aria-pressed={profileTab === t.id}
             className={`px-4 py-2.5 rounded-xl border-2 border-[#111111] font-display font-bold text-sm cursor-pointer transition-colors ${
               profileTab === t.id
                 ? 'bg-[#8056F5] text-white shadow-[3px_3px_0px_#111111]'
@@ -657,7 +722,7 @@ export const ProfilePage: React.FC = () => {
           <div className="brutal-card p-8 text-center space-y-3 bg-[#FFFDF8]">
             <Sparkles className="w-8 h-8 mx-auto text-[#8056F5]" />
             <p className="font-display font-extrabold text-lg">No potential matches yet</p>
-            <p className="text-sm text-neutral-600">
+            <p className="text-sm text-neutral-700">
               When your reported items match opposite reports, they will appear here.
             </p>
           </div>
@@ -674,7 +739,7 @@ export const ProfilePage: React.FC = () => {
                 <p className="font-display font-extrabold text-base">
                   {m.lostItem?.itemName} &harr; {m.foundItem?.itemName}
                 </p>
-                <p className="text-xs text-neutral-600">{m.matchingReasons[0]}</p>
+                <p className="text-xs text-neutral-700">{m.matchingReasons[0]}</p>
                 <BrutalButton
                   type="button"
                   variant="purple"
@@ -694,7 +759,7 @@ export const ProfilePage: React.FC = () => {
           if (list.length === 0) {
             return (
               <div className="brutal-card p-8 text-center space-y-3 bg-[#FFFDF8]">
-                <CheckCircle2 className="w-8 h-8 mx-auto text-neutral-400" />
+                <CheckCircle2 className="w-8 h-8 mx-auto text-neutral-500" />
                 <p className="font-display font-extrabold text-lg">No items in this section</p>
                 <div className="flex justify-center gap-3 pt-1">
                   <BrutalButton
@@ -731,7 +796,7 @@ export const ProfilePage: React.FC = () => {
                   </div>
                   <div className="flex-1 min-w-0 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-num text-xs font-bold text-neutral-600">
+                      <span className="font-mono-num text-xs font-bold text-neutral-700">
                         {item.reportId}
                       </span>
                       <StatusBadge status={item.status} />
@@ -739,7 +804,7 @@ export const ProfilePage: React.FC = () => {
                     <h3 className="font-display font-extrabold text-base text-[#111111] truncate">
                       {item.itemName}
                     </h3>
-                    <p className="text-xs text-neutral-600 line-clamp-2">{item.description}</p>
+                    <p className="text-xs text-neutral-700 line-clamp-2">{item.description}</p>
                     <p className="text-xs font-semibold text-neutral-700">
                       {item.location} · {item.date}
                     </p>
@@ -779,14 +844,21 @@ export const ProfilePage: React.FC = () => {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="edit-report-modal-title"
         >
           <form onSubmit={handleSaveItemEdit} className="brutal-card w-full max-w-lg bg-[#FFFDF8] p-6 space-y-4">
-            <h3 className="font-display font-extrabold text-xl text-[#111111]">
+            <h3
+              id="edit-report-modal-title"
+              className="font-display font-extrabold text-xl text-[#111111]"
+            >
               Edit Report ({editingItem.reportId})
             </h3>
             <div>
-              <label className="block text-xs font-extrabold mb-1">Item Name</label>
+              <label htmlFor="edit-item-name" className="block text-xs font-extrabold mb-1">
+                Item Name
+              </label>
               <input
+                id="edit-item-name"
                 type="text"
                 value={editItemName}
                 onChange={(e) => setEditItemName(e.target.value)}
@@ -795,8 +867,11 @@ export const ProfilePage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-extrabold mb-1">Category</label>
+              <label htmlFor="edit-item-category" className="block text-xs font-extrabold mb-1">
+                Category
+              </label>
               <select
+                id="edit-item-category"
                 value={editItemCategory}
                 onChange={(e) => setEditItemCategory(e.target.value)}
                 className="brutal-input w-full px-3.5 py-2.5 text-sm bg-white"
@@ -809,8 +884,11 @@ export const ProfilePage: React.FC = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-extrabold mb-1">Location</label>
+              <label htmlFor="edit-item-location" className="block text-xs font-extrabold mb-1">
+                Location
+              </label>
               <input
+                id="edit-item-location"
                 type="text"
                 value={editItemLocation}
                 onChange={(e) => setEditItemLocation(e.target.value)}
@@ -819,8 +897,11 @@ export const ProfilePage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-extrabold mb-1">Description</label>
+              <label htmlFor="edit-item-desc" className="block text-xs font-extrabold mb-1">
+                Description
+              </label>
               <textarea
+                id="edit-item-desc"
                 rows={3}
                 value={editItemDesc}
                 onChange={(e) => setEditItemDesc(e.target.value)}

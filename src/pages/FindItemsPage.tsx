@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   List,
   Map as MapIcon,
   MapPin,
@@ -35,6 +37,8 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+const ITEMS_PER_PAGE = 12;
+
 export const FindItemsPage: React.FC = () => {
   const { globalSearchQuery, setGlobalSearchQuery, user, navigate, pushToast } = useApp();
 
@@ -50,6 +54,7 @@ export const FindItemsPage: React.FC = () => {
   const [radiusCenter, setRadiusCenter] = useState<[number, number]>(DEFAULT_CAMPUS_CENTER);
 
   const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedItem, setSelectedItem] = useState<ItemRecord | null>(null);
   const [respondTarget, setRespondTarget] = useState<ItemRecord | null>(null);
 
@@ -93,6 +98,16 @@ export const FindItemsPage: React.FC = () => {
     });
   }, [items, typeFilter, categoryFilter, dateFilter, searchText, radiusKm, radiusCenter]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [typeFilter, categoryFilter, dateFilter, searchText, radiusKm, radiusCenter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / ITEMS_PER_PAGE));
+  const pagedItems = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredItems.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredItems, currentPage]);
+
   const handleResetFilters = () => {
     setSearchText('');
     setGlobalSearchQuery('');
@@ -101,6 +116,7 @@ export const FindItemsPage: React.FC = () => {
     setDateFilter('');
     setRadiusKm(0);
     setRadiusCenter(DEFAULT_CAMPUS_CENTER);
+    setCurrentPage(1);
   };
 
   const handleRespondClick = (item: ItemRecord) => {
@@ -127,7 +143,7 @@ export const FindItemsPage: React.FC = () => {
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-wider text-[#8056F5]">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-[#6238D6]">
             Interactive Location Search
           </p>
           <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-[#111111] mt-1">
@@ -144,6 +160,7 @@ export const FindItemsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setViewMode('map')}
+            aria-pressed={viewMode === 'map'}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold cursor-pointer transition-colors ${
               viewMode === 'map' ? 'bg-[#FFD91A] text-[#111111]' : 'text-neutral-700 hover:text-[#111111]'
             }`}
@@ -154,6 +171,7 @@ export const FindItemsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setViewMode('list')}
+            aria-pressed={viewMode === 'list'}
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold cursor-pointer transition-colors ${
               viewMode === 'list' ? 'bg-[#FFD91A] text-[#111111]' : 'text-neutral-700 hover:text-[#111111]'
             }`}
@@ -169,12 +187,13 @@ export const FindItemsPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           {/* Search Input */}
           <div className="md:col-span-5 relative">
-            <Search className="w-4 h-4 text-neutral-600 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-neutral-600 absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <input
               type="text"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="Search by item name, color, brand, or building..."
+              aria-label="Search lost and found items"
               className="brutal-input w-full pl-10 pr-4 py-2.5 text-sm"
             />
           </div>
@@ -198,7 +217,7 @@ export const FindItemsPage: React.FC = () => {
 
           {/* Date Filter */}
           <div className="md:col-span-2 relative">
-            <Calendar className="w-4 h-4 text-neutral-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Calendar className="w-4 h-4 text-neutral-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
             <input
               type="date"
               value={dateFilter}
@@ -220,12 +239,13 @@ export const FindItemsPage: React.FC = () => {
         {/* Type Segmented Buttons + Radius Filter */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-3 border-t border-black/10">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-extrabold text-neutral-600 mr-1">Type:</span>
+            <span className="text-xs font-extrabold text-neutral-700 mr-1">Type:</span>
             {(['all', 'lost', 'found'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTypeFilter(t)}
+                aria-pressed={typeFilter === t}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold border-2 border-[#111111] cursor-pointer transition-colors ${
                   typeFilter === t
                     ? t === 'lost'
@@ -242,7 +262,7 @@ export const FindItemsPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs font-extrabold text-neutral-600 flex items-center gap-1">
+            <span className="text-xs font-extrabold text-neutral-700 flex items-center gap-1">
               <MapPin className="w-3.5 h-3.5 text-[#8056F5]" />
               Nearby Area:
             </span>
@@ -302,11 +322,13 @@ export const FindItemsPage: React.FC = () => {
       </div>
 
       {error && (
-        <div className="brutal-card p-4 bg-[#FFE4EE] text-sm font-bold">{error}</div>
+        <div role="alert" className="brutal-card p-4 bg-[#FFE4EE] text-sm font-bold">
+          {error}
+        </div>
       )}
 
       {loading ? (
-        <div className="brutal-card p-10 text-center text-sm font-bold text-neutral-600">
+        <div className="brutal-card p-10 text-center text-sm font-bold text-neutral-700">
           Loading campus reports...
         </div>
       ) : viewMode === 'map' ? (
@@ -325,7 +347,7 @@ export const FindItemsPage: React.FC = () => {
               onSelectItem={(item) => setSelectedItem(item)}
               heightClass="h-[460px] lg:h-[560px]"
             />
-            <p className="text-xs text-neutral-600">
+            <p className="text-xs text-neutral-700">
               Tip: Click any marker for a quick preview, or click anywhere on the map to filter by
               a nearby radius.
             </p>
@@ -333,10 +355,10 @@ export const FindItemsPage: React.FC = () => {
 
           {/* Side List Preview */}
           <div className="lg:col-span-5 space-y-4 max-h-[580px] overflow-y-auto pr-1">
-            {filteredItems.length === 0 ? (
+            {pagedItems.length === 0 ? (
               <div className="brutal-card p-8 text-center space-y-3">
                 <p className="font-display font-extrabold text-lg">No matching items found</p>
-                <p className="text-sm text-neutral-600">
+                <p className="text-sm text-neutral-700">
                   Try widening your search radius or clearing some filters.
                 </p>
                 <BrutalButton type="button" variant="yellow" size="sm" onClick={handleResetFilters}>
@@ -344,7 +366,7 @@ export const FindItemsPage: React.FC = () => {
                 </BrutalButton>
               </div>
             ) : (
-              filteredItems.map((item) => (
+              pagedItems.map((item) => (
                 <div
                   key={item.id}
                   className="brutal-card p-4 flex gap-4 items-start hover:bg-[#FFFDF8] transition-colors"
@@ -360,7 +382,7 @@ export const FindItemsPage: React.FC = () => {
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className={`text-[11px] font-extrabold uppercase ${
-                          item.reportType === 'lost' ? 'text-[#FF4D91]' : 'text-[#28841a]'
+                          item.reportType === 'lost' ? 'text-[#D92B70]' : 'text-[#247818]'
                         }`}
                       >
                         {item.reportType} · {item.category}
@@ -370,7 +392,7 @@ export const FindItemsPage: React.FC = () => {
                     <h3 className="font-display font-extrabold text-base text-[#111111] truncate">
                       {item.itemName}
                     </h3>
-                    <p className="text-xs text-neutral-600 line-clamp-2">{item.description}</p>
+                    <p className="text-xs text-neutral-700 line-clamp-2">{item.description}</p>
                     <div className="flex items-center justify-between gap-2 pt-1">
                       <span className="text-xs font-semibold text-neutral-700 truncate">
                         {item.location}
@@ -378,7 +400,7 @@ export const FindItemsPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setSelectedItem(item)}
-                        className="text-xs font-extrabold text-[#8056F5] hover:underline shrink-0 cursor-pointer"
+                        className="text-xs font-extrabold text-[#6238D6] hover:underline shrink-0 cursor-pointer"
                       >
                         View Details
                       </button>
@@ -392,10 +414,10 @@ export const FindItemsPage: React.FC = () => {
       ) : (
         /* Full List View */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredItems.length === 0 ? (
+          {pagedItems.length === 0 ? (
             <div className="col-span-full brutal-card p-10 text-center space-y-3">
               <p className="font-display font-extrabold text-xl">No matching items found</p>
-              <p className="text-sm text-neutral-600">
+              <p className="text-sm text-neutral-700">
                 Try adjusting your search keywords, category, or distance radius.
               </p>
               <BrutalButton type="button" variant="yellow" onClick={handleResetFilters}>
@@ -403,7 +425,7 @@ export const FindItemsPage: React.FC = () => {
               </BrutalButton>
             </div>
           ) : (
-            filteredItems.map((item) => (
+            pagedItems.map((item) => (
               <div key={item.id} className="brutal-card overflow-hidden flex flex-col justify-between">
                 <div>
                   <div className="relative h-48 border-b-2 border-[#111111]">
@@ -423,7 +445,7 @@ export const FindItemsPage: React.FC = () => {
                     </span>
                   </div>
                   <div className="p-5 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 text-xs text-neutral-600 font-semibold">
+                    <div className="flex items-center justify-between gap-2 text-xs text-neutral-700 font-semibold">
                       <span>{item.category}</span>
                       <span className="font-mono-num">{item.date}</span>
                     </div>
@@ -453,6 +475,38 @@ export const FindItemsPage: React.FC = () => {
             ))
           )}
         </div>
+      )}
+
+      {/* Pagination Bar */}
+      {totalPages > 1 && (
+        <nav
+          aria-label="Items pagination"
+          className="flex items-center justify-center gap-3 pt-2"
+        >
+          <BrutalButton
+            type="button"
+            variant="white"
+            size="sm"
+            disabled={currentPage <= 1}
+            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+          >
+            <ChevronLeft className="w-4 h-4" />
+            Previous
+          </BrutalButton>
+          <span className="text-xs font-bold font-mono-num text-[#111111]">
+            Page {currentPage} of {totalPages}
+          </span>
+          <BrutalButton
+            type="button"
+            variant="white"
+            size="sm"
+            disabled={currentPage >= totalPages}
+            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+          >
+            Next
+            <ChevronRight className="w-4 h-4" />
+          </BrutalButton>
+        </nav>
       )}
 
       <ItemDetailModal

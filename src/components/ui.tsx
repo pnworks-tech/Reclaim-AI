@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   MapPin,
@@ -68,8 +68,13 @@ export const ImageWithFallback: React.FC<{
   src?: string;
   alt: string;
   className?: string;
-}> = ({ src, alt, className = 'w-full h-48 object-cover' }) => {
+  eager?: boolean;
+}> = ({ src, alt, className = 'w-full h-48 object-cover', eager = false }) => {
   const [errored, setErrored] = useState(false);
+
+  useEffect(() => {
+    setErrored(false);
+  }, [src]);
 
   if (!src || errored) {
     return (
@@ -78,7 +83,7 @@ export const ImageWithFallback: React.FC<{
         role="img"
         aria-label={alt}
       >
-        <Package className="w-8 h-8 mb-1.5" />
+        <Package className="w-8 h-8 mb-1.5" aria-hidden="true" />
         <span className="text-xs font-semibold text-center line-clamp-2">{alt}</span>
       </div>
     );
@@ -88,6 +93,8 @@ export const ImageWithFallback: React.FC<{
     <img
       src={src}
       alt={alt}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setErrored(true)}
       className={className}
@@ -103,13 +110,14 @@ export const StatisticCard: React.FC<{
 }> = ({ label, value, icon, accentBg }) => (
   <div className="brutal-card p-5 flex items-center justify-between gap-4">
     <div>
-      <p className="text-sm font-semibold text-neutral-600">{label}</p>
+      <p className="text-sm font-semibold text-neutral-700">{label}</p>
       <p className="font-display font-extrabold text-3xl sm:text-4xl text-[#111111] font-mono-num mt-1">
         {value}
       </p>
     </div>
     <div
       className={`w-14 h-14 rounded-2xl border-2 border-[#111111] shadow-[3px_3px_0px_#111111] flex items-center justify-center shrink-0 ${accentBg}`}
+      aria-hidden="true"
     >
       {icon}
     </div>
@@ -137,16 +145,31 @@ export const ConfirmationModal: React.FC<{
   onCancel,
   loading = false,
 }) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !loading) onCancel();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, loading, onCancel]);
+
   if (!open) return null;
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="confirmation-modal-title"
     >
       <div className="brutal-card w-full max-w-md p-6 bg-[#FFFDF8]">
         <div className="flex items-start justify-between gap-3">
-          <h3 className="font-display font-extrabold text-xl text-[#111111]">{title}</h3>
+          <h3
+            id="confirmation-modal-title"
+            className="font-display font-extrabold text-xl text-[#111111]"
+          >
+            {title}
+          </h3>
           <button
             type="button"
             onClick={onCancel}
@@ -176,12 +199,22 @@ export const ItemDetailModal: React.FC<{
   onClose: () => void;
   onRespond?: (item: ItemRecord) => void;
 }> = ({ item, onClose, onRespond }) => {
+  useEffect(() => {
+    if (!item) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [item, onClose]);
+
   if (!item) return null;
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="item-detail-modal-title"
     >
       <div className="brutal-card w-full max-w-2xl bg-[#FFFDF8] overflow-hidden my-8">
         <div className="flex items-center justify-between px-6 py-4 bg-[#FFD91A] border-b-[2.5px] border-[#111111]">
@@ -220,9 +253,12 @@ export const ItemDetailModal: React.FC<{
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <StatusBadge status={item.status} />
-                <span className="text-xs font-semibold text-neutral-600">{item.category}</span>
+                <span className="text-xs font-semibold text-neutral-700">{item.category}</span>
               </div>
-              <h3 className="font-display font-extrabold text-2xl text-[#111111]">
+              <h3
+                id="item-detail-modal-title"
+                className="font-display font-extrabold text-2xl text-[#111111]"
+              >
                 {item.itemName}
               </h3>
               <p className="text-sm text-neutral-700 leading-relaxed">{item.description}</p>
@@ -236,7 +272,7 @@ export const ItemDetailModal: React.FC<{
                   <MapPin className="w-4 h-4 text-[#FF4D91] shrink-0" />
                   <span>{item.location}</span>
                 </p>
-                <p className="font-mono-num text-xs text-neutral-600">
+                <p className="font-mono-num text-xs text-neutral-700">
                   Reported: {item.date} at {item.time} · By {item.reporterName}
                 </p>
               </div>
@@ -292,6 +328,22 @@ export const ContactRespondModal: React.FC<{
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (open) {
+      setContactShare(defaultContact);
+      setError('');
+    }
+  }, [open, defaultContact, targetItem]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !sending) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, sending, onClose]);
+
   if (!open || !targetItem) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -314,15 +366,23 @@ export const ContactRespondModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="contact-respond-title"
+    >
       <div className="brutal-card w-full max-w-lg bg-[#FFFDF8] p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-bold text-[#8056F5] uppercase tracking-wide">
+            <p className="text-xs font-bold text-[#6238D6] uppercase tracking-wide">
               Secure Coordinate & Respond
             </p>
-            <h3 className="font-display font-extrabold text-xl text-[#111111] mt-0.5">
-              Message about "{targetItem.itemName}"
+            <h3
+              id="contact-respond-title"
+              className="font-display font-extrabold text-xl text-[#111111] mt-0.5"
+            >
+              Message about &quot;{targetItem.itemName}&quot;
             </h3>
           </div>
           <button
@@ -343,10 +403,14 @@ export const ContactRespondModal: React.FC<{
           )}
 
           <div>
-            <label className="block text-sm font-bold text-[#111111] mb-1.5">
+            <label
+              htmlFor="respond-message"
+              className="block text-sm font-bold text-[#111111] mb-1.5"
+            >
               Your Message
             </label>
             <textarea
+              id="respond-message"
               rows={4}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
@@ -357,10 +421,14 @@ export const ContactRespondModal: React.FC<{
           </div>
 
           <div>
-            <label className="block text-sm font-bold text-[#111111] mb-1.5">
+            <label
+              htmlFor="respond-contact-share"
+              className="block text-sm font-bold text-[#111111] mb-1.5"
+            >
               Contact Info to Share with {targetItem.reporterName}
             </label>
             <input
+              id="respond-contact-share"
               type="text"
               value={contactShare}
               onChange={(e) => setContactShare(e.target.value)}

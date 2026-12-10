@@ -140,7 +140,7 @@ export const MapView: React.FC<MapViewProps> = ({
         <div style="font-family:'Manrope',sans-serif;">
           ${
             item.imageUrl
-              ? `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.itemName)}" style="width:100%;height:96px;object-fit:cover;border-radius:8px;border:2px solid #111111;margin-bottom:8px;" />`
+              ? `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.itemName)}" loading="lazy" style="width:100%;height:96px;object-fit:cover;border-radius:8px;border:2px solid #111111;margin-bottom:8px;" />`
               : ''
           }
           <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:${isLost ? '#FF4D91' : '#2d8a1e'};">
@@ -150,7 +150,7 @@ export const MapView: React.FC<MapViewProps> = ({
             ${escapeHtml(item.itemName)}
           </div>
           <div style="font-size:12px;color:#444;margin-bottom:4px;">${escapeHtml(item.location)}</div>
-          <div style="font-size:11px;color:#666;margin-bottom:8px;">Date: ${escapeHtml(item.date)}</div>
+          <div style="font-size:11px;color:#555;margin-bottom:8px;">Date: ${escapeHtml(item.date)}</div>
           <button type="button" data-view-item="${escapeHtml(item.id)}" style="width:100%;padding:6px 10px;background:#FFD91A;color:#111111;border:2px solid #111111;border-radius:8px;font-weight:800;font-size:12px;cursor:pointer;">
             View Details
           </button>
@@ -174,6 +174,12 @@ export const MapView: React.FC<MapViewProps> = ({
   return (
     <div
       ref={containerRef}
+      role="region"
+      aria-label={
+        mode === 'picker'
+          ? 'Interactive campus location picker map'
+          : 'Interactive lost and found items map'
+      }
       className={`w-full ${heightClass} rounded-2xl border-[2.5px] border-[#111111] overflow-hidden bg-[#f4f1e8]`}
     />
   );

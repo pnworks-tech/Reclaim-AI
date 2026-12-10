@@ -42,6 +42,7 @@ export const Navbar: React.FC = () => {
                 key={item.id}
                 type="button"
                 onClick={() => handleNav(item.id)}
+                aria-current={active ? 'page' : undefined}
                 className={`text-sm font-bold whitespace-nowrap shrink-0 px-2 py-1.5 rounded-lg transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#FFD91A] text-[#111111] border-2 border-[#111111] shadow-[2px_2px_0px_#111111]'
@@ -56,10 +57,11 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => handleNav('admin')}
+              aria-current={page === 'admin' ? 'page' : undefined}
               className={`inline-flex items-center gap-1.5 text-sm font-bold whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer ${
                 page === 'admin'
                   ? 'bg-[#8056F5] text-white border-2 border-[#111111] shadow-[2px_2px_0px_#111111]'
-                  : 'text-[#8056F5] hover:underline underline-offset-4 decoration-2'
+                  : 'text-[#6238D6] hover:underline underline-offset-4 decoration-2'
               }`}
             >
               <Shield className="w-4 h-4" />
@@ -73,6 +75,7 @@ export const Navbar: React.FC = () => {
           <button
             type="button"
             onClick={() => handleNav('notifications')}
+            aria-current={page === 'notifications' ? 'page' : undefined}
             className={`relative p-2.5 rounded-xl border-2 border-[#111111] transition-transform cursor-pointer ${
               page === 'notifications'
                 ? 'bg-[#FFD91A] shadow-[2px_2px_0px_#111111]'
@@ -91,6 +94,7 @@ export const Navbar: React.FC = () => {
           <button
             type="button"
             onClick={() => handleNav('profile')}
+            aria-current={page === 'profile' ? 'page' : undefined}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border-2 border-[#111111] font-display font-bold text-sm whitespace-nowrap shrink-0 cursor-pointer transition-transform ${
               page === 'profile'
                 ? 'bg-[#8056F5] text-white shadow-[2px_2px_0px_#111111]'
@@ -108,6 +112,7 @@ export const Navbar: React.FC = () => {
             onClick={() => setMobileOpen((v) => !v)}
             className="lg:hidden p-2 rounded-xl border-2 border-[#111111] bg-white shadow-[3px_3px_0px_#111111] cursor-pointer"
             aria-label="Toggle mobile menu"
+            aria-expanded={mobileOpen}
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -116,7 +121,10 @@ export const Navbar: React.FC = () => {
 
       {/* Mobile Navigation Drawer */}
       {mobileOpen && (
-        <div className="lg:hidden border-t-2 border-[#111111] bg-[#FFFDF8] px-4 py-4 space-y-2">
+        <nav
+          className="lg:hidden border-t-2 border-[#111111] bg-[#FFFDF8] px-4 py-4 space-y-2"
+          aria-label="Mobile Navigation"
+        >
           {navItems.map((item) => {
             const active = page === item.id;
             return (
@@ -124,6 +132,7 @@ export const Navbar: React.FC = () => {
                 key={item.id}
                 type="button"
                 onClick={() => handleNav(item.id)}
+                aria-current={active ? 'page' : undefined}
                 className={`w-full text-left px-4 py-2.5 rounded-xl font-display font-bold text-sm border-2 border-[#111111] cursor-pointer ${
                   active ? 'bg-[#FFD91A] shadow-[3px_3px_0px_#111111]' : 'bg-white'
                 }`}
@@ -135,6 +144,7 @@ export const Navbar: React.FC = () => {
           <button
             type="button"
             onClick={() => handleNav('notifications')}
+            aria-current={page === 'notifications' ? 'page' : undefined}
             className={`w-full text-left px-4 py-2.5 rounded-xl font-display font-bold text-sm border-2 border-[#111111] flex items-center justify-between cursor-pointer ${
               page === 'notifications' ? 'bg-[#FFD91A]' : 'bg-white'
             }`}
@@ -150,14 +160,15 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => handleNav('admin')}
+              aria-current={page === 'admin' ? 'page' : undefined}
               className={`w-full text-left px-4 py-2.5 rounded-xl font-display font-bold text-sm border-2 border-[#111111] cursor-pointer ${
-                page === 'admin' ? 'bg-[#8056F5] text-white' : 'bg-white text-[#8056F5]'
+                page === 'admin' ? 'bg-[#8056F5] text-white' : 'bg-white text-[#6238D6]'
               }`}
             >
               Admin Dashboard
             </button>
           )}
-        </div>
+        </nav>
       )}
     </header>
   );

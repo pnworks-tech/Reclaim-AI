@@ -110,6 +110,7 @@ export const HomePage: React.FC = () => {
                     src={HERO_IMAGE}
                     alt="Student happily reuniting with a lost backpack and keys"
                     className="w-full aspect-[4/3] object-cover"
+                    eager
                   />
                 </div>
                 <div className="mt-3 px-2 pb-1 flex items-center justify-between gap-2 text-xs font-bold text-[#111111]">

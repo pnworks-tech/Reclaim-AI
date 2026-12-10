@@ -85,6 +85,15 @@ export const MatchCenterPage: React.FC = () => {
     loadMatches();
   }, []);
 
+  useEffect(() => {
+    if (!detailMatch) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDetailMatch(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [detailMatch]);
+
   const filteredMatches = useMemo(() => {
     return matches.filter((m) => {
       if (filterTab === 'mine') {
@@ -169,7 +178,7 @@ export const MatchCenterPage: React.FC = () => {
       {/* Header + Engine Transparency Notice */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-wider text-[#8056F5]">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-[#6238D6]">
             Smart Weighted Matching Engine
           </p>
           <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-[#111111] mt-1">
@@ -185,7 +194,7 @@ export const MatchCenterPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-3">
           <div className="px-4 py-2.5 rounded-xl bg-white border-2 border-[#111111] text-xs font-bold">
             Active Engine:{' '}
-            <span className={status?.aiConfigured ? 'text-[#28841a]' : 'text-[#8056F5]'}>
+            <span className={status?.aiConfigured ? 'text-[#247818]' : 'text-[#6238D6]'}>
               {status?.aiEngineName || 'Local Heuristic (Demo Mode)'}
             </span>
           </div>
@@ -230,6 +239,7 @@ export const MatchCenterPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setFilterTab('all')}
+            aria-pressed={filterTab === 'all'}
             className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold cursor-pointer ${
               filterTab === 'all' ? 'bg-[#FFD91A] text-[#111111]' : 'text-neutral-700'
             }`}
@@ -239,6 +249,7 @@ export const MatchCenterPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setFilterTab('strong')}
+            aria-pressed={filterTab === 'strong'}
             className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold cursor-pointer ${
               filterTab === 'strong' ? 'bg-[#55CC42] text-[#111111]' : 'text-neutral-700'
             }`}
@@ -248,6 +259,7 @@ export const MatchCenterPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setFilterTab('mine')}
+            aria-pressed={filterTab === 'mine'}
             className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold cursor-pointer ${
               filterTab === 'mine' ? 'bg-[#8056F5] text-white' : 'text-neutral-700'
             }`}
@@ -256,7 +268,7 @@ export const MatchCenterPage: React.FC = () => {
           </button>
         </div>
 
-        <p className="text-xs font-semibold text-neutral-600">
+        <p className="text-xs font-semibold text-neutral-700">
           Configured Weights: Image {status?.weights.image ?? 35}% · Text {status?.weights.text ?? 25}% ·
           Category {status?.weights.category ?? 15}% · Location {status?.weights.location ?? 15}% · Date{' '}
           {status?.weights.datetime ?? 10}%
@@ -265,7 +277,7 @@ export const MatchCenterPage: React.FC = () => {
 
       {/* Match Cards List */}
       {loading ? (
-        <div className="brutal-card p-10 text-center text-sm font-bold text-neutral-600">
+        <div className="brutal-card p-10 text-center text-sm font-bold text-neutral-700">
           Loading AI match comparisons...
         </div>
       ) : filteredMatches.length === 0 ? (
@@ -275,7 +287,7 @@ export const MatchCenterPage: React.FC = () => {
               ? 'Sign in to view matches for your personal reports'
               : 'No matches found in this view'}
           </p>
-          <p className="text-sm text-neutral-600">
+          <p className="text-sm text-neutral-700">
             {filterTab === 'mine' && !user
               ? 'Log in with your student account or try the Demo Student login on the Profile page.'
               : 'Submit a lost or found report to automatically compare against existing items.'}
@@ -312,7 +324,7 @@ export const MatchCenterPage: React.FC = () => {
                     <span className="font-display font-extrabold text-sm text-[#111111]">
                       {tier.label}
                     </span>
-                    <span className="text-xs font-semibold text-neutral-500">
+                    <span className="text-xs font-semibold text-neutral-700">
                       · {match.isAiPowered ? 'Real Gemini AI Match' : match.aiEngineLabel}
                     </span>
                   </div>
@@ -323,9 +335,9 @@ export const MatchCenterPage: React.FC = () => {
                 <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
                   {/* Lost Item Side */}
                   <div className="lg:col-span-4 space-y-3">
-                    <div className="flex items-center justify-between text-xs font-extrabold uppercase text-[#FF4D91]">
+                    <div className="flex items-center justify-between text-xs font-extrabold uppercase text-[#D92B70]">
                       <span>Lost Item</span>
-                      <span className="font-mono-num text-neutral-600">{lost.reportId}</span>
+                      <span className="font-mono-num text-neutral-700">{lost.reportId}</span>
                     </div>
                     <div className="rounded-xl overflow-hidden border-2 border-[#111111] h-48">
                       <ImageWithFallback
@@ -350,9 +362,9 @@ export const MatchCenterPage: React.FC = () => {
 
                   {/* Found Item Side */}
                   <div className="lg:col-span-4 space-y-3">
-                    <div className="flex items-center justify-between text-xs font-extrabold uppercase text-[#28841a]">
+                    <div className="flex items-center justify-between text-xs font-extrabold uppercase text-[#247818]">
                       <span>Found Item</span>
-                      <span className="font-mono-num text-neutral-600">{found.reportId}</span>
+                      <span className="font-mono-num text-neutral-700">{found.reportId}</span>
                     </div>
                     <div className="rounded-xl overflow-hidden border-2 border-[#111111] h-48">
                       <ImageWithFallback
@@ -401,11 +413,15 @@ export const MatchCenterPage: React.FC = () => {
                         </div>
                         <div className="flex items-center justify-between font-bold">
                           <span>Location Proximity</span>
-                          <span className="font-mono-num">{match.locationScore ?? 0}%</span>
+                          <span className="font-mono-num">
+                            {match.locationScore !== null ? `${match.locationScore}%` : 'Not Provided'}
+                          </span>
                         </div>
                         <div className="flex items-center justify-between font-bold">
                           <span>Date &amp; Time</span>
-                          <span className="font-mono-num">{match.dateTimeScore ?? 0}%</span>
+                          <span className="font-mono-num">
+                            {match.dateTimeScore !== null ? `${match.dateTimeScore}%` : 'Not Provided'}
+                          </span>
                         </div>
                       </div>
 
@@ -447,7 +463,7 @@ export const MatchCenterPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleReportIncorrect(match)}
-                        className="w-full py-1.5 text-xs font-bold text-neutral-600 hover:text-[#FF4D91] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="w-full py-1.5 text-xs font-bold text-neutral-700 hover:text-[#D92B70] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Flag className="w-3 h-3" />
                         Report Incorrect Match
@@ -467,14 +483,18 @@ export const MatchCenterPage: React.FC = () => {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="detail-match-title"
         >
           <div className="brutal-card w-full max-w-3xl bg-[#FFFDF8] p-6 my-8 space-y-5">
             <div className="flex items-center justify-between gap-4 pb-3 border-b border-black/10">
               <div>
-                <h3 className="font-display font-extrabold text-2xl text-[#111111]">
+                <h3
+                  id="detail-match-title"
+                  className="font-display font-extrabold text-2xl text-[#111111]"
+                >
                   Match Comparison — {detailMatch.overallScore}%
                 </h3>
-                <p className="text-xs font-semibold text-neutral-600">
+                <p className="text-xs font-semibold text-neutral-700">
                   Signals used: {detailMatch.availableSignals.join(', ')} ·{' '}
                   {detailMatch.aiEngineLabel}
                 </p>
@@ -504,7 +524,7 @@ export const MatchCenterPage: React.FC = () => {
                   <p className="text-xs font-semibold">
                     Color: {item.color} {item.brand ? `· Brand: ${item.brand}` : ''}
                   </p>
-                  <p className="text-xs text-neutral-600">
+                  <p className="text-xs text-neutral-700">
                     {item.location} · {item.date} {item.time}
                   </p>
                   <button
@@ -513,7 +533,7 @@ export const MatchCenterPage: React.FC = () => {
                       setDetailMatch(null);
                       setDetailItem(item);
                     }}
-                    className="text-xs font-extrabold text-[#8056F5] hover:underline cursor-pointer"
+                    className="text-xs font-extrabold text-[#6238D6] hover:underline cursor-pointer"
                   >
                     Inspect Full Item Report
                   </button>

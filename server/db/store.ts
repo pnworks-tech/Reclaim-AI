@@ -36,9 +36,10 @@ interface LocalDbFile {
   inquiries: InquiryRecord[];
 }
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
-const LOCAL_DB_PATH = path.join(DATA_DIR, 'reclaim-db.json');
+const DEFAULT_DATA_DIR = path.resolve(process.cwd(), '.data');
+const DEFAULT_LOCAL_DB_PATH = path.join(DEFAULT_DATA_DIR, 'reclaim-db.json');
 
+let customDbPath: string | null = null;
 let dbMode: 'mongodb' | 'local-demo' = 'local-demo';
 let localDb: LocalDbFile = {
   users: [],
@@ -47,6 +48,33 @@ let localDb: LocalDbFile = {
   notifications: [],
   inquiries: [],
 };
+
+function getLocalDbPath(): string {
+  if (customDbPath) return customDbPath;
+  if (process.env.RECLAIM_DB_PATH) return path.resolve(process.env.RECLAIM_DB_PATH);
+  return DEFAULT_LOCAL_DB_PATH;
+}
+
+export function configureTestStore(options?: { dbPath?: string | null; seed?: boolean }): void {
+  dbMode = 'local-demo';
+  if (options?.dbPath !== undefined) {
+    customDbPath = options.dbPath;
+  }
+  if (options?.seed) {
+    localDb = buildSeedData();
+  } else {
+    localDb = {
+      users: [],
+      items: [],
+      matches: [],
+      notifications: [],
+      inquiries: [],
+    };
+  }
+  if (customDbPath !== ':memory:') {
+    saveLocalDb();
+  }
+}
 
 function createId(): string {
   return crypto.randomUUID();
@@ -59,17 +87,20 @@ export function generateReportId(type: 'lost' | 'found'): string {
 }
 
 function saveLocalDb(): void {
+  const targetPath = getLocalDbPath();
+  if (targetPath === ':memory:') return;
   try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+    const dir = path.dirname(targetPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(LOCAL_DB_PATH, JSON.stringify(localDb, null, 2), 'utf8');
+    fs.writeFileSync(targetPath, JSON.stringify(localDb, null, 2), 'utf8');
   } catch (err) {
     console.error('Failed to persist local demo database:', err);
   }
 }
 
-function buildSeedData(): LocalDbFile {
+export function buildSeedData(): LocalDbFile {
   const now = Date.now();
   const isoDay = (daysAgo: number) => new Date(now - daysAgo * 86400_000).toISOString().slice(0, 10);
   const isoTimestamp = (hoursAgo: number) => new Date(now - hoursAgo * 3600_000).toISOString();
@@ -416,9 +447,10 @@ export async function initDatabase(): Promise<'mongodb' | 'local-demo'> {
   }
 
   dbMode = 'local-demo';
-  if (fs.existsSync(LOCAL_DB_PATH)) {
+  const dbPath = getLocalDbPath();
+  if (dbPath !== ':memory:' && fs.existsSync(dbPath)) {
     try {
-      const raw = fs.readFileSync(LOCAL_DB_PATH, 'utf8');
+      const raw = fs.readFileSync(dbPath, 'utf8');
       const parsed = JSON.parse(raw) as Partial<LocalDbFile>;
       localDb = {
         users: parsed.users || [],
@@ -741,9 +773,19 @@ export const store = {
       (m) => m.lostItemId === input.lostItemId && m.foundItemId === input.foundItemId
     );
     if (idx !== -1) {
+      const existing = localDb.matches[idx];
       localDb.matches[idx] = {
-        ...localDb.matches[idx],
-        ...input,
+        ...existing,
+        overallScore: input.overallScore,
+        imageScore: input.imageScore,
+        textScore: input.textScore,
+        categoryScore: input.categoryScore,
+        locationScore: input.locationScore,
+        dateTimeScore: input.dateTimeScore,
+        availableSignals: input.availableSignals,
+        isAiPowered: input.isAiPowered,
+        aiEngineLabel: input.aiEngineLabel,
+        matchingReasons: input.matchingReasons,
       };
       saveLocalDb();
       return localDb.matches[idx];
@@ -782,6 +824,20 @@ export const store = {
     return localDb.notifications
       .filter((n) => n.userId === userId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+
+  async hasMatchNotification(userId: string, relatedMatchId: string): Promise<boolean> {
+    if (dbMode === 'mongodb') {
+      const count = await NotificationModel.countDocuments({
+        userId,
+        relatedMatchId,
+        type: 'match',
+      });
+      return count > 0;
+    }
+    return localDb.notifications.some(
+      (n) => n.userId === userId && n.relatedMatchId === relatedMatchId && n.type === 'match'
+    );
   },
 
   async createNotification(
@@ -869,17 +925,42 @@ export const store = {
   },
 
   async getStats(): Promise<PlatformStats> {
-    const items = await this.listItems();
-    const matches = await this.listMatches();
-    const activeItems = items.filter((i) => i.status !== 'Rejected');
+    if (dbMode === 'mongodb') {
+      const [
+        totalReports,
+        itemsWaiting,
+        itemsReturned,
+        newReports,
+        potentialMatches,
+        highConfidenceMatches,
+      ] = await Promise.all([
+        ItemModel.countDocuments({ status: { $ne: 'Rejected' } }),
+        ItemModel.countDocuments({ status: { $in: ['Waiting', 'Matched'] } }),
+        ItemModel.countDocuments({ status: 'Returned' }),
+        ItemModel.countDocuments({ status: 'New' }),
+        MatchModel.countDocuments({ overallScore: { $gte: 50 }, status: { $ne: 'Dismissed' } }),
+        MatchModel.countDocuments({ overallScore: { $gte: 70 }, status: { $ne: 'Dismissed' } }),
+      ]);
+      return {
+        totalReports,
+        itemsWaiting,
+        itemsReturned,
+        newReports,
+        potentialMatches,
+        highConfidenceMatches,
+        isDemoData: false,
+      };
+    }
+
+    const activeItems = localDb.items.filter((i) => i.status !== 'Rejected');
     return {
       totalReports: activeItems.length,
       itemsWaiting: activeItems.filter((i) => i.status === 'Waiting' || i.status === 'Matched').length,
       itemsReturned: activeItems.filter((i) => i.status === 'Returned').length,
       newReports: activeItems.filter((i) => i.status === 'New').length,
-      potentialMatches: matches.filter((m) => m.overallScore >= 50 && m.status !== 'Dismissed').length,
-      highConfidenceMatches: matches.filter((m) => m.overallScore >= 70 && m.status !== 'Dismissed').length,
-      isDemoData: dbMode === 'local-demo',
+      potentialMatches: localDb.matches.filter((m) => m.overallScore >= 50 && m.status !== 'Dismissed').length,
+      highConfidenceMatches: localDb.matches.filter((m) => m.overallScore >= 70 && m.status !== 'Dismissed').length,
+      isDemoData: true,
     };
   },
 };

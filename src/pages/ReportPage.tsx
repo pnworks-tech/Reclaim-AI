@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -23,6 +23,64 @@ import { MapView } from '../components/MapView';
 
 interface ReportPageProps {
   reportType: ReportType;
+}
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Could not read file'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function compressImageIfNeeded(file: File): Promise<string> {
+  const rawDataUrl = await readAsDataUrl(file);
+  // Skip compression for animated GIFs or already small images (< 180KB)
+  if (file.type === 'image/gif' || file.size < 180 * 1024 || typeof Image === 'undefined') {
+    return rawDataUrl;
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxDim = 1200;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const targetMime = file.type === 'image/webp' ? 'image/webp' : 'image/jpeg';
+        const compressed = canvas.toDataURL(targetMime, 0.82);
+        resolve(compressed.length < rawDataUrl.length ? compressed : rawDataUrl);
+      } catch {
+        resolve(rawDataUrl);
+      }
+    };
+    img.onerror = () => resolve(rawDataUrl);
+    img.src = rawDataUrl;
+  });
 }
 
 export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
@@ -57,6 +115,12 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
     matches: MatchRecord[];
   } | null>(null);
 
+  useEffect(() => {
+    if (user?.email && !contactInfo) {
+      setContactInfo(user.email);
+    }
+  }, [user, contactInfo]);
+
   const handleQuickDemoSignIn = async () => {
     setDemoLoading(true);
     setError('');
@@ -77,7 +141,7 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setError('');
     const file = e.target.files?.[0];
     if (!file) return;
@@ -92,14 +156,13 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setImageUrl(reader.result);
-        setImageFileName(file.name);
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const processed = await compressImageIfNeeded(file);
+      setImageUrl(processed);
+      setImageFileName(file.name);
+    } catch {
+      setError('Could not process selected image.');
+    }
   };
 
   const handlePresetLocation = (presetName: string) => {
@@ -204,7 +267,7 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
           </p>
 
           <div className="p-5 rounded-2xl bg-white border-2 border-[#111111] text-left space-y-2">
-            <div className="flex items-center gap-2 font-display font-extrabold text-lg text-[#8056F5]">
+            <div className="flex items-center gap-2 font-display font-extrabold text-lg text-[#6238D6]">
               <Sparkles className="w-5 h-5" />
               <span>AI Matching Scan Complete</span>
             </div>
@@ -284,7 +347,10 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
       )}
 
       {error && (
-        <div className="brutal-card p-4 mb-6 bg-[#FFE4EE] flex items-center gap-3 text-sm font-bold text-[#111111]">
+        <div
+          role="alert"
+          className="brutal-card p-4 mb-6 bg-[#FFE4EE] flex items-center gap-3 text-sm font-bold text-[#111111]"
+        >
           <AlertCircle className="w-5 h-5 text-[#FF4D91] shrink-0" />
           <span>{error}</span>
         </div>
@@ -294,10 +360,14 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* 1. Item Name */}
           <div>
-            <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+            <label
+              htmlFor="report-item-name"
+              className="block text-sm font-extrabold text-[#111111] mb-1.5"
+            >
               1. Item Name <span className="text-[#FF4D91]">*</span>
             </label>
             <input
+              id="report-item-name"
               type="text"
               value={itemName}
               onChange={(e) => setItemName(e.target.value)}
@@ -309,10 +379,14 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
 
           {/* 2. Item Category */}
           <div>
-            <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+            <label
+              htmlFor="report-item-category"
+              className="block text-sm font-extrabold text-[#111111] mb-1.5"
+            >
               2. Item Category <span className="text-[#FF4D91]">*</span>
             </label>
             <select
+              id="report-item-category"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               className="brutal-input w-full px-4 py-3 text-sm bg-white"
@@ -329,10 +403,14 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
 
         {/* 3. Item Description */}
         <div>
-          <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+          <label
+            htmlFor="report-item-description"
+            className="block text-sm font-extrabold text-[#111111] mb-1.5"
+          >
             3. Item Description <span className="text-[#FF4D91]">*</span>
           </label>
           <textarea
+            id="report-item-description"
             rows={4}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -344,23 +422,30 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
 
         {/* 4. Upload Item Photograph */}
         <div>
-          <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+          <label
+            htmlFor="report-item-photo"
+            className="block text-sm font-extrabold text-[#111111] mb-1.5"
+          >
             4. Upload Item Photograph (JPEG, PNG, WEBP — max 5MB)
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-            <label className="flex flex-col items-center justify-center p-6 rounded-xl border-2 border-dashed border-[#111111] bg-white hover:bg-[#FFF5CC] transition-colors cursor-pointer text-center">
+            <label
+              htmlFor="report-item-photo"
+              className="flex flex-col items-center justify-center p-6 rounded-xl border-2 border-dashed border-[#111111] bg-white hover:bg-[#FFF5CC] transition-colors cursor-pointer text-center"
+            >
               <Upload className="w-7 h-7 text-[#8056F5] mb-2" />
               <span className="text-sm font-bold text-[#111111]">
                 {imageFileName ? imageFileName : 'Click to upload a photo'}
               </span>
-              <span className="text-xs text-neutral-600 mt-1">
+              <span className="text-xs text-neutral-700 mt-1">
                 Used by AI vision matching when available
               </span>
               <input
+                id="report-item-photo"
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/gif"
                 onChange={handleFileChange}
-                className="hidden"
+                className="sr-only"
               />
             </label>
 
@@ -372,7 +457,7 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="text-center text-neutral-500 px-4">
+                <div className="text-center text-neutral-600 px-4">
                   <ImageIcon className="w-8 h-8 mx-auto mb-1 opacity-60" />
                   <p className="text-xs font-semibold">Photo preview appears here</p>
                 </div>
@@ -386,7 +471,7 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
                 setImageUrl(undefined);
                 setImageFileName('');
               }}
-              className="mt-2 text-xs font-bold text-[#FF4D91] hover:underline cursor-pointer"
+              className="mt-2 text-xs font-bold text-[#D92B70] hover:underline cursor-pointer"
             >
               Remove uploaded photo
             </button>
@@ -396,10 +481,14 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* 5. Item Color */}
           <div>
-            <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+            <label
+              htmlFor="report-item-color"
+              className="block text-sm font-extrabold text-[#111111] mb-1.5"
+            >
               5. Item Color <span className="text-[#FF4D91]">*</span>
             </label>
             <input
+              id="report-item-color"
               type="text"
               value={color}
               onChange={(e) => setColor(e.target.value)}
@@ -411,10 +500,14 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
 
           {/* 6. Brand (optional) */}
           <div>
-            <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+            <label
+              htmlFor="report-item-brand"
+              className="block text-sm font-extrabold text-[#111111] mb-1.5"
+            >
               6. Brand (optional)
             </label>
             <input
+              id="report-item-brand"
               type="text"
               value={brand}
               onChange={(e) => setBrand(e.target.value)}
@@ -425,10 +518,14 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
 
           {/* 7. Date Lost / Found */}
           <div>
-            <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+            <label
+              htmlFor="report-item-date"
+              className="block text-sm font-extrabold text-[#111111] mb-1.5"
+            >
               7. {isLost ? 'Date Lost' : 'Date Found'} <span className="text-[#FF4D91]">*</span>
             </label>
             <input
+              id="report-item-date"
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
@@ -439,10 +536,14 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
 
           {/* 8. Approximate Time */}
           <div>
-            <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+            <label
+              htmlFor="report-item-time"
+              className="block text-sm font-extrabold text-[#111111] mb-1.5"
+            >
               8. Approximate Time <span className="text-[#FF4D91]">*</span>
             </label>
             <input
+              id="report-item-time"
               type="time"
               value={time}
               onChange={(e) => setTime(e.target.value)}
@@ -455,17 +556,21 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
         {/* 9. Location + Interactive Map Picker */}
         <div className="space-y-3 pt-2 border-t border-black/10">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <label className="text-sm font-extrabold text-[#111111]">
+            <label
+              htmlFor="report-item-location"
+              className="text-sm font-extrabold text-[#111111]"
+            >
               9. {isLost ? 'Location Where It Was Lost' : 'Location Where It Was Found'}{' '}
               <span className="text-[#FF4D91]">*</span>
             </label>
-            <span className="text-xs font-semibold text-neutral-600 font-mono-num">
+            <span className="text-xs font-semibold text-neutral-700 font-mono-num">
               Pin: {coords[0].toFixed(4)}, {coords[1].toFixed(4)}
             </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <input
+              id="report-item-location"
               type="text"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
@@ -489,7 +594,7 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
           </div>
 
           <div className="space-y-1.5">
-            <p className="text-xs font-semibold text-neutral-600 flex items-center gap-1.5">
+            <p className="text-xs font-semibold text-neutral-700 flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-[#FF4D91]" />
               Click anywhere on the OpenStreetMap below to drop the pin at the exact spot.
             </p>
@@ -504,10 +609,14 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
 
         {/* 10. Contact Information */}
         <div>
-          <label className="block text-sm font-extrabold text-[#111111] mb-1.5">
+          <label
+            htmlFor="report-item-contact"
+            className="block text-sm font-extrabold text-[#111111] mb-1.5"
+          >
             10. Contact Information <span className="text-[#FF4D91]">*</span>
           </label>
           <input
+            id="report-item-contact"
             type="text"
             value={contactInfo}
             onChange={(e) => setContactInfo(e.target.value)}
@@ -515,7 +624,7 @@ export const ReportPage: React.FC<ReportPageProps> = ({ reportType }) => {
             className="brutal-input w-full px-4 py-3 text-sm"
             required
           />
-          <p className="text-xs text-neutral-600 mt-1">
+          <p className="text-xs text-neutral-700 mt-1">
             Your contact info is hidden from public browse pages and only used for verified match
             coordination.
           </p>
